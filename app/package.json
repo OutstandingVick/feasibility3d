@@ -2,9 +2,15 @@
   "name": "app",
   "version": "0.1.0",
   "private": true,
+  "main": "electron/main.cjs",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "desktop:prepare": "node scripts/prepare-desktop.mjs",
+    "desktop:postgres": "node scripts/fetch-postgres.mjs",
+    "desktop:build": "node scripts/clean-desktop.mjs && npm run build && npm run desktop:prepare",
+    "desktop:dev": "npm run desktop:build && electron electron/main.cjs",
+    "desktop:package": "npm run desktop:build && electron-builder",
     "start": "next start",
     "lint": "eslint",
     "check:layout": "node scripts/check-layout.mjs",
@@ -39,6 +45,44 @@
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^3.2.7"
+    "vitest": "^3.2.7",
+    "electron": "39.8.10",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.feasibility3d.desktop",
+    "productName": "Feasibility3D",
+    "asar": true,
+    "files": [
+      "electron/**/*",
+      ".next/standalone/**/*",
+      ".next/static/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "desktop/postgres",
+        "to": "postgres",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
+    }
   }
 }
