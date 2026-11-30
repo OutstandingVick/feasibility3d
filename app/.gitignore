@@ -40,4 +40,10 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 data/
+
+# Desktop build output and downloaded PostgreSQL runtimes.
+/dist/
+/desktop/postgres/*
+!/desktop/postgres/README.md
+!/desktop/postgres/.gitkeep
 .data/

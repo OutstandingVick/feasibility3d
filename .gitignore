@@ -12,3 +12,9 @@ data/reports/
 /reports/
 data/feasibility3d.db-wal
 data/feasibility3d.db-shm
+
+# Desktop build output and downloaded PostgreSQL runtimes.
+app/dist/
+app/desktop/postgres/*
+!app/desktop/postgres/README.md
+!app/desktop/postgres/.gitkeep

@@ -63,6 +63,32 @@ make demo         # data + engine (:8000) + app (:3000)
 
 Then open http://localhost:3000.
 
+### Desktop application
+
+The app can also be packaged as a local Electron desktop application. It
+starts the standalone Next.js server and a private PostgreSQL instance on
+localhost, so Docker is not required on the user's machine.
+
+```bash
+cd app
+npm run desktop:postgres  # download the local PostgreSQL runtime
+npm run desktop:dev       # build and launch locally
+npm run desktop:package   # create a platform installer in app/dist/
+```
+
+From the repository root, equivalent Make targets are available:
+
+```bash
+make desktop-postgres-all       # fetch all six supported runtimes
+make desktop                  # launch the Electron app
+make desktop-package-linux
+make desktop-package-windows
+make desktop-package-macos
+```
+
+See the [desktop packaging guide](app/desktop/README.md) for the required
+layout and platform notes.
+
 ### Resetting the local database (dev only)
 
 The audit log is append-only and is never edited or repaired in place. To
