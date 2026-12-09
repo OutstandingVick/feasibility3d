@@ -7,7 +7,7 @@
  * detector and writes scripts/out/<date>-<lat>-<lon>[-orbit]/.
  * Needs SH_CLIENT_ID / SH_CLIENT_SECRET in app/.env.local.
  */
-import { existsSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { SatelliteApiError, SatelliteConfigError } from "../lib/engine/satellite/auth";
@@ -15,6 +15,7 @@ import { groupPasses, searchScenes } from "../lib/engine/satellite/catalog";
 import { MIN_AREA_KM2, detectSlicks } from "../lib/engine/satellite/detect";
 import { fetchVV, gridFor } from "../lib/engine/satellite/fetch";
 import { bboxAround } from "../lib/engine/satellite/geo";
+import { seenInScenes } from "../lib/engine/satellite/persist";
 import { type SceneSummary, outDir, writeSceneReport } from "../lib/engine/satellite/report";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -65,6 +66,7 @@ async function main() {
   const rows: string[][] = [];
   type Ranked = SceneSummary["slicks"][number] & { scene: string };
   const all: Ranked[] = [];
+  const written: { dir: string; summary: SceneSummary }[] = [];
   const dirs: string[] = [];
   for (const scene of passes) {
     process.stdout.write(`  ${scene.date} ${scene.orbitDirection.toLowerCase()} … `);
@@ -75,21 +77,22 @@ async function main() {
         (minAreaKm2 !== MIN_AREA_KM2 ? `-min${minAreaKm2}` : "");
       const summary = writeSceneReport(dir, scene, raster, det, point);
       dirs.push(dir);
+      written.push({ dir, summary });
       const s = summary.slicks;
-      for (const x of s) all.push({ ...x, scene: `${scene.date} ${scene.orbitDirection.slice(0, 4).toLowerCase()}` });
+      for (const x of s) all.push(Object.assign(x, { scene: `${scene.date} ${scene.orbitDirection.slice(0, 4).toLowerCase()}` }));
       const largest = s.reduce((m, x) => Math.max(m, x.areaKm2), 0);
       const nearest = s.length ? s.reduce((m, x) => (x.distanceKm < m.distanceKm ? x : m)) : null;
       const best = s.reduce((m, x) => Math.max(m, x.confidence), 0);
       rows.push([
         `${scene.date} ${scene.datetime.slice(11, 16)}Z`, scene.orbitDirection.slice(0, 4).toLowerCase(),
         String(s.length), s.length ? largest.toFixed(3) : "-", nearest ? nearest.distanceKm.toFixed(2) : "-",
-        s.length ? best.toFixed(2) : "-", summary.flags.join("; ") || "-",
+        s.length ? best.toFixed(2) : "-", summary.darkFraction.toFixed(3), summary.flags.join("; ") || "-",
       ]);
       console.log("done");
     } catch (e) {
       if (e instanceof SatelliteConfigError) throw e;
       const msg = e instanceof Error ? e.message : String(e);
-      rows.push([scene.date, scene.orbitDirection.slice(0, 4).toLowerCase(), "-", "-", "-", "-", `ERROR: ${msg.slice(0, 80)}`]);
+      rows.push([scene.date, scene.orbitDirection.slice(0, 4).toLowerCase(), "-", "-", "-", "-", "-", `ERROR: ${msg.slice(0, 80)}`]);
       console.log("failed");
     }
   }
@@ -100,24 +103,33 @@ async function main() {
     console.log("\n" + line(head) + "\n" + widths.map((n) => "-".repeat(n)).join("  "));
     body.forEach((r) => console.log(line(r)));
   };
-  table(["scene (UTC)", "orbit", "slicks", "largest km²", "nearest km", "max conf", "flags"], rows);
+  table(["scene (UTC)", "orbit", "slicks", "largest km²", "nearest km", "max conf", "dark frac", "flags"], rows);
 
-  // Top 5 slicks across all scenes, ranked by confidence × elongation.
-  const top = all.sort((a, b) => b.confidence * b.elongation - a.confidence * a.elongation).slice(0, 5);
+  // Persistence: slicks within PERSIST_KM across scenes. Written back to each summary.json.
+  const seen = seenInScenes(all);
+  all.forEach((x, k) => { x.seenInScenes = seen[k]; });
+  for (const { dir, summary } of written) {
+    const clean = { ...summary, slicks: summary.slicks.map((x) => { const { scene: _s, ...rest } = x as Ranked; return rest; }) };
+    writeFileSync(path.join(dir, "summary.json"), JSON.stringify(clean, null, 2));
+  }
+
+  // Top 5 across all scenes: confidence × contrast × sqrt(area) × min(elongation, 4)/4.
+  const top = [...all].sort((a, b) => b.score - a.score).slice(0, 5);
   if (top.length) {
-    console.log("\nTop 5 slicks (confidence × elongation). Distance/bearing from the reported point.");
+    console.log("\nTop 5 slicks (confidence × contrast dB × sqrt(area km²) × min(elong,4)/4). Distance/bearing from the reported point.");
     table(
-      ["#", "scene", "score", "conf", "elong", "area km²", "length km", "width km", "axis°", "dist km", "bearing", "flags"],
+      ["#", "scene", "score", "conf", "contrast dB", "area km²", "elong", "length km", "width km", "dist km", "bearing", "seen", "flags"],
       top.map((x, k) => [
-        String(k + 1), x.scene, (x.confidence * x.elongation).toFixed(2), x.confidence.toFixed(2), x.elongation.toFixed(2),
-        x.areaKm2.toFixed(3), x.lengthKm.toFixed(2), x.widthKm.toFixed(2), x.orientationDeg.toFixed(0),
-        x.distanceKm.toFixed(2), `${x.bearingDeg.toFixed(0)}° ${x.direction}`, x.flags.join("; ") || "-",
+        String(k + 1), x.scene, x.score.toFixed(3), x.confidence.toFixed(2), x.contrastDb.toFixed(2),
+        x.areaKm2.toFixed(3), x.elongation.toFixed(2), x.lengthKm.toFixed(2), x.widthKm.toFixed(2),
+        x.distanceKm.toFixed(2), `${x.bearingDeg.toFixed(0)}° ${x.direction}`,
+        `seen in ${x.seenInScenes} scene${x.seenInScenes === 1 ? "" : "s"}`, x.flags.join("; ") || "-",
       ]),
     );
   }
   console.log("\nOutput:");
   dirs.forEach((d) => console.log("  " + path.relative(process.cwd(), d)));
-  if (rows.every((r) => r[6].startsWith("ERROR"))) process.exit(4);
+  if (rows.every((r) => r[7].startsWith("ERROR"))) process.exit(4);
 }
 
 main().catch((e) => {

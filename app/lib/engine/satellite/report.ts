@@ -5,7 +5,7 @@ import { PNG } from "pngjs";
 import type { Scene } from "./catalog";
 import type { Detection } from "./detect";
 import type { Raster } from "./fetch";
-import { compass } from "./detect";
+import { compass, rankScore } from "./detect";
 import { bearingDeg, haversineKm } from "./geo";
 
 /** dB range mapped to black..white in radar.png. */
@@ -20,8 +20,14 @@ export interface SceneSummary {
   flags: string[];
   waterFraction: number;
   lowWindFraction: number;
+  /** Share of water pixels at least GROW_CONTRAST_DB below background (confidence × (1 - this)). */
+  darkFraction: number;
   /** distance, bearing and compass direction are from the reported point to the slick centroid. */
-  slicks: (Omit<Detection["slicks"][number], "polygon"> & { distanceKm: number; bearingDeg: number; direction: string })[];
+  slicks: (Omit<Detection["slicks"][number], "polygon"> & {
+    distanceKm: number; bearingDeg: number; direction: string; score: number;
+    /** Number of scenes with a slick centroid within PERSIST_KM (set by the CLI). */
+    seenInScenes?: number;
+  })[];
 }
 
 export function outDir(baseDir: string, date: string, p: Point, orbit?: string) {
@@ -73,6 +79,7 @@ export function writeSceneReport(
       distanceKm: Math.round(haversineKm(point.lat, point.lon, s.centroid.lat, s.centroid.lon) * 1000) / 1000,
       bearingDeg: Math.round(b * 10) / 10,
       direction: compass(b),
+      score: Math.round(rankScore(s) * 1000) / 1000,
     };
   });
 
@@ -92,6 +99,7 @@ export function writeSceneReport(
     flags: det.flags,
     waterFraction: Math.round(det.waterFraction * 1000) / 1000,
     lowWindFraction: Math.round(det.lowWindFraction * 1000) / 1000,
+    darkFraction: Math.round(det.darkFraction * 1000) / 1000,
     slicks,
   };
   writeFileSync(path.join(dir, "summary.json"), JSON.stringify(summary, null, 2));
