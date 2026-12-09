@@ -56,6 +56,15 @@ export const LOW_WIND_MAX_CONFIDENCE = 0.5;
  * candidate mask is dilated by ceil(gap / 2 / pixel size) px (2 px at 16 m)
  * for labelling only; areas and stats use the original pixels. 0 = off. */
 export const MERGE_GAP_M = 50;
+/** Change detection: a slick candidate must also be at least this many dB
+ * darker than the temporal baseline (the per-pixel median of previous scenes
+ * in the same orbit). Persistent dark features (creeks, calm patches) sit in
+ * the baseline, so scene dB − baseline dB stays near 0 and they drop out. */
+export const BASELINE_DROP_DB = 3;
+/** How many days before --date the baseline is built from. */
+export const BASELINE_DAYS = 60;
+/** Maximum number of baseline scenes (same orbit direction) to median. */
+export const BASELINE_MAX_SCENES = 6;
 // -----------------------------------------------------------------------------
 
 export interface Grid {
@@ -64,6 +73,9 @@ export interface Grid {
   /** Linear sigma0. NaN = no data; 0 = below noise floor (clamped to MIN_DB). */
   data: Float32Array;
   bbox: BBox;
+  /** Optional temporal baseline: per-pixel median dB of previous scenes in
+   * the same orbit (NaN = no baseline). Enables change detection. */
+  baselineDb?: Float32Array;
 }
 
 export interface Slick {
@@ -100,6 +112,9 @@ export interface Detection {
   db: Float32Array;
   /** Slick label per pixel (0 = none, else Slick.id). */
   labels: Int32Array;
+  /** Change detection: scene dB minus baseline dB (negative = darker than
+   * normal). Present only when a baseline was supplied. */
+  anomaly?: Float32Array;
 }
 
 export interface DetectOptions {
@@ -116,6 +131,9 @@ export interface DetectOptions {
   morphSize?: number;
   minAreaKm2?: number;
   mergeGapM?: number;
+  /** Change detection: keep a candidate only if it is this many dB darker
+   * than the temporal baseline. Only applies when grid.baselineDb is set. */
+  baselineDropDb?: number;
 }
 
 // ---- Building blocks (exported for tests) ----------------------------------
@@ -464,7 +482,7 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
     medianWindow: MEDIAN_WINDOW, waterMaxDb: WATER_MAX_DB, darkContrastDb: DARK_CONTRAST_DB,
     growContrastDb: GROW_CONTRAST_DB, bgWindow: BG_WINDOW, bgDownsample: BG_DOWNSAMPLE,
     smoothCloseRadius: SMOOTH_CLOSE_RADIUS, minSeedPixels: MIN_SEED_PIXELS, maxGrowM: MAX_GROW_M, landBufferM: LAND_BUFFER_M, morphSize: MORPH_SIZE, minAreaKm2: MIN_AREA_KM2,
-    mergeGapM: MERGE_GAP_M,
+    mergeGapM: MERGE_GAP_M, baselineDropDb: BASELINE_DROP_DB,
     ...opts,
   };
   const { width: w, height: h, bbox } = grid;
@@ -476,6 +494,13 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
 
   // a. dB + median
   const db = medianFilter(toDb(grid.data), w, h, o.medianWindow);
+  const baseline = grid.baselineDb && grid.baselineDb.length === n ? grid.baselineDb : undefined;
+  let anomaly: Float32Array | undefined;
+  if (baseline) {
+    anomaly = new Float32Array(n);
+    for (let i = 0; i < n; i++) anomaly[i] = !Number.isNaN(db[i]) && !Number.isNaN(baseline[i]) ? db[i] - baseline[i] : NaN;
+  }
+  const baselineDark = (i: number) => !baseline || Number.isNaN(baseline[i]) || baseline[i] - db[i] >= o.baselineDropDb;
 
   // b. water / land
   const water = new Uint8Array(n), land = new Uint8Array(n);
@@ -513,8 +538,10 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
     const d = bg[i] - db[i];
     if (d >= o.growContrastDb) darkCount++;
     if (nearLand[i]) continue;
-    if (d >= o.growContrastDb) grow[i] = 1;
-    if (d >= o.darkContrastDb) seed[i] = 1;
+    // Change detection: a candidate must also be darker than the temporal
+    // baseline (persistent dark features sit in the baseline, so they drop).
+    if (d >= o.growContrastDb && baselineDark(i)) grow[i] = 1;
+    if (d >= o.darkContrastDb && baselineDark(i)) seed[i] = 1;
   }
   const darkFraction = waterCount ? darkCount / waterCount : 0;
   const allowed = new Uint8Array(n);
@@ -591,7 +618,9 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
   }
   for (let i = 0; i < n; i++) if (raw[i]) labels[i] = keep[raw[i]];
 
-  return { slicks, flags, waterFraction: waterCount / n, lowWindFraction, darkFraction, db, labels };
+  const det: Detection = { slicks, flags, waterFraction: waterCount / n, lowWindFraction, darkFraction, db, labels };
+  if (anomaly) det.anomaly = anomaly;
+  return det;
 }
 
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;

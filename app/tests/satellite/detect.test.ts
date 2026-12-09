@@ -255,3 +255,44 @@ describe("detectSlicks on a synthetic scene", () => {
     }
   });
 });
+
+describe("change detection (temporal baseline)", () => {
+  /** Baseline dB grid: sea at -18 dB, optionally a persistent dark patch. */
+  function baselineDb({ persistent = false, seaDb = -18, patchDb = -26 } = {}): Float32Array {
+    const db = new Float32Array(W * H).fill(seaDb);
+    if (persistent) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (((x - 150) / 40) ** 2 + ((y - 150) / 8) ** 2 <= 1) db[y * W + x] = patchDb;
+      }
+    }
+    return db;
+  }
+
+  it("drops a persistent dark feature that is already in the baseline", () => {
+    const g = scene(); // transient slick at -26 dB
+    g.baselineDb = baselineDb({ persistent: true }); // that same patch is dark historically
+    expect(detectSlicks(g).slicks).toHaveLength(0);
+  });
+
+  it("keeps a transient slick that is absent from the baseline", () => {
+    const g = scene();
+    g.baselineDb = baselineDb({ persistent: false }); // clean historical sea
+    const d = detectSlicks(g);
+    expect(d.slicks).toHaveLength(1);
+    expect(d.anomaly).toBeDefined();
+    // ~8 dB darker than the baseline (-18) at the slick centre
+    expect(d.anomaly![150 * W + 150]).toBeLessThan(-3);
+  });
+
+  it("ignores change detection when no baseline is supplied", () => {
+    expect(detectSlicks(scene()).slicks).toHaveLength(1);
+  });
+
+  it("applies a configurable baseline drop threshold", () => {
+    // Slick is only ~8 dB darker than the baseline; a 10 dB threshold drops it.
+    const g = scene();
+    g.baselineDb = baselineDb({ persistent: false });
+    expect(detectSlicks(g, { baselineDropDb: 10 }).slicks).toHaveLength(0);
+    expect(detectSlicks(g, { baselineDropDb: 3 }).slicks).toHaveLength(1);
+  });
+});

@@ -11,6 +11,8 @@ import { bearingDeg, haversineKm } from "./geo";
 /** dB range mapped to black..white in radar.png. */
 export const DISPLAY_MIN_DB = -30;
 export const DISPLAY_MAX_DB = 0;
+/** Anomaly (scene − baseline dB) that maps to full blue in anomaly.png. */
+export const ANOMALY_MIN_DB = 6;
 
 export interface Point { lat: number; lon: number }
 
@@ -71,6 +73,22 @@ export function writeSceneReport(
     else { const g = grey(det.db[i]); d[o] = d[o + 1] = d[o + 2] = g; }
     d[o + 3] = 255;
   }));
+
+  // Change detection: blue where the scene is darker than the temporal
+  // baseline (anomaly < 0). White = normal, deep blue = ≥ ANOMALY_MIN_DB darker.
+  if (det.anomaly) {
+    writeFileSync(path.join(dir, "anomaly.png"), png(w, h, (i, d, o) => {
+      const a = det.anomaly![i];
+      if (Number.isNaN(a)) { d[o] = d[o + 1] = d[o + 2] = 168; }
+      else {
+        const t = Math.max(0, Math.min(1, -a / ANOMALY_MIN_DB));
+        d[o] = Math.round(255 - 210 * t);
+        d[o + 1] = Math.round(255 - 145 * t);
+        d[o + 2] = Math.round(255 - 25 * t);
+      }
+      d[o + 3] = 255;
+    }));
+  }
 
   const slicks = det.slicks.map(({ polygon: _p, ...s }) => {
     const b = bearingDeg(point.lat, point.lon, s.centroid.lat, s.centroid.lon);

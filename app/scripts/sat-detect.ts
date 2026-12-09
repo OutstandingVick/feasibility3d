@@ -11,8 +11,9 @@ import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { SatelliteApiError, SatelliteConfigError } from "../lib/engine/satellite/auth";
+import { buildBaseline, defaultCacheDir, type Baseline } from "../lib/engine/satellite/baseline";
 import { groupPasses, searchScenes } from "../lib/engine/satellite/catalog";
-import { MIN_AREA_KM2, detectSlicks } from "../lib/engine/satellite/detect";
+import { BASELINE_DAYS, BASELINE_DROP_DB, BASELINE_MAX_SCENES, MIN_AREA_KM2, detectSlicks } from "../lib/engine/satellite/detect";
 import { fetchVV, gridFor } from "../lib/engine/satellite/fetch";
 import { bboxAround } from "../lib/engine/satellite/geo";
 import { seenInScenes } from "../lib/engine/satellite/persist";
@@ -32,6 +33,8 @@ const { values } = parseArgs({
     lat: { type: "string" }, lon: { type: "string" }, date: { type: "string" },
     days: { type: "string", default: "7" }, "radius-km": { type: "string", default: "10" },
     "min-area": { type: "string", default: String(MIN_AREA_KM2) },
+    "baseline-drop-db": { type: "string", default: String(BASELINE_DROP_DB) },
+    "no-baseline": { type: "boolean", default: false },
     out: { type: "string" },
   },
 });
@@ -44,6 +47,9 @@ if (!(days >= 0)) fail("--days must be a number >= 0", 2);
 if (!(radiusKm > 0)) fail("--radius-km must be > 0", 2);
 const minAreaKm2 = Number(values["min-area"]);
 if (!(minAreaKm2 > 0)) fail("--min-area must be > 0 (km²)", 2);
+const baselineDropDb = Number(values["baseline-drop-db"]);
+if (!(baselineDropDb > 0)) fail("--baseline-drop-db must be > 0 (dB)", 2);
+const baseline = !values["no-baseline"];
 
 const day = (offset: number) => {
   const d = new Date(`${values.date}T00:00:00Z`);
@@ -57,11 +63,34 @@ const point = { lat, lon };
 
 async function main() {
   const grid = gridFor(bbox);
-  console.log(`Point ${lat}, ${lon}  radius ${radiusKm} km  min-area ${minAreaKm2} km²  ${from} → ${to}  grid ${grid.width}x${grid.height} @ ${grid.resolutionM.toFixed(1)} m`);
+  console.log(`Point ${lat}, ${lon}  radius ${radiusKm} km  min-area ${minAreaKm2} km²  baseline ${baseline ? `drop ${baselineDropDb} dB` : "off"}  ${from} → ${to}  grid ${grid.width}x${grid.height} @ ${grid.resolutionM.toFixed(1)} m`);
   const scenes = await searchScenes(bbox, from, to);
   if (!scenes.length) fail(`no Sentinel-1 GRD scenes found for this area between ${from} and ${to}`, 3);
   const passes = groupPasses(scenes);
   console.log(`${scenes.length} scene(s), ${passes.length} pass(es)\n`);
+
+  // Temporal baseline per orbit direction: median of up to 6 scenes from the
+  // BASELINE_DAYS days before the reported date, fetched over the same bbox.
+  const baselines = new Map<string, Baseline>();
+  if (baseline) {
+    const baseFrom = day(-BASELINE_DAYS - 1), baseTo = day(-1);
+    const cacheDir = defaultCacheDir(ROOT);
+    for (const orbit of [...new Set(passes.map((p) => p.orbitDirection))]) {
+      process.stdout.write(`  baseline ${orbit.toLowerCase()} (${baseFrom} → ${baseTo}) … `);
+      try {
+        const baseScenes = (await searchScenes(bbox, baseFrom, baseTo))
+          .filter((s) => s.orbitDirection === orbit)
+          .slice(-BASELINE_MAX_SCENES);
+        const b = await buildBaseline(bbox, baseScenes, cacheDir);
+        baselines.set(orbit, b ?? { width: grid.width, height: grid.height, resolutionM: grid.resolutionM, bbox, db: new Float32Array(0), count: 0 });
+        console.log(`${b?.count ?? 0} scene(s)`);
+      } catch (e) {
+        if (e instanceof SatelliteConfigError) throw e;
+        console.log(`failed (${e instanceof Error ? e.message.slice(0, 60) : e}) — detection will run without baseline`);
+      }
+    }
+    console.log();
+  }
 
   const rows: string[][] = [];
   type Ranked = SceneSummary["slicks"][number] & { scene: string };
@@ -72,7 +101,13 @@ async function main() {
     process.stdout.write(`  ${scene.date} ${scene.orbitDirection.toLowerCase()} … `);
     try {
       const raster = await fetchVV(scene, bbox);
-      const det = detectSlicks(raster, { minAreaKm2 });
+      const b = baselines.get(scene.orbitDirection);
+      const det = detectSlicks(
+        b && b.db.length
+          ? { width: raster.width, height: raster.height, data: raster.data, bbox: raster.bbox, baselineDb: b.db }
+          : raster,
+        baseline ? { minAreaKm2, baselineDropDb } : { minAreaKm2 },
+      );
       const dir = outDir(baseOut, scene.date, point, scene.orbitDirection) +
         (minAreaKm2 !== MIN_AREA_KM2 ? `-min${minAreaKm2}` : "");
       const summary = writeSceneReport(dir, scene, raster, det, point);
