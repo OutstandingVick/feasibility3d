@@ -24,6 +24,8 @@ export interface SceneSummary {
   lowWindFraction: number;
   /** Share of water pixels at least GROW_CONTRAST_DB below background (confidence × (1 - this)). */
   darkFraction: number;
+  /** Number of baseline scenes (same orbit) used for change detection; set when baseline is on. */
+  baselineScenes?: number;
   /** distance, bearing and compass direction are from the reported point to the slick centroid. */
   slicks: (Omit<Detection["slicks"][number], "polygon"> & {
     distanceKm: number; bearingDeg: number; direction: string; score: number;
@@ -50,7 +52,7 @@ function png(w: number, h: number, paint: (i: number, px: Buffer, o: number) => 
 }
 
 export function writeSceneReport(
-  dir: string, scene: Scene, raster: Raster, det: Detection, point: Point,
+  dir: string, scene: Scene, raster: Raster, det: Detection, point: Point, baselineScenes?: number,
 ): SceneSummary {
   mkdirSync(dir, { recursive: true });
   const { width: w, height: h, bbox } = raster;
@@ -114,6 +116,7 @@ export function writeSceneReport(
   const summary: SceneSummary = {
     scene: { ...scene, resolutionM: Math.round(raster.resolutionM * 10) / 10, width: w, height: h, bbox },
     reportedPoint: point,
+    ...(baselineScenes !== undefined ? { baselineScenes } : {}),
     flags: det.flags,
     waterFraction: Math.round(det.waterFraction * 1000) / 1000,
     lowWindFraction: Math.round(det.lowWindFraction * 1000) / 1000,

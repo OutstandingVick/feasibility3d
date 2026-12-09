@@ -110,7 +110,7 @@ async function main() {
       );
       const dir = outDir(baseOut, scene.date, point, scene.orbitDirection) +
         (minAreaKm2 !== MIN_AREA_KM2 ? `-min${minAreaKm2}` : "");
-      const summary = writeSceneReport(dir, scene, raster, det, point);
+      const summary = writeSceneReport(dir, scene, raster, det, point, b ? b.count : undefined);
       dirs.push(dir);
       written.push({ dir, summary });
       const s = summary.slicks;
