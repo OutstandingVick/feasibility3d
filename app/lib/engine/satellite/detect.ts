@@ -38,8 +38,12 @@ export const CONF_W_ELONGATION = 0.25;
 export const CONF_FULL_CONTRAST_DB = 8;
 export const CONF_FULL_AREA_KM2 = 5;
 export const CONF_FULL_ELONGATION = 5;
-/** Confidence is multiplied by this when the scene is flagged low wind. */
-export const LOW_WIND_CONFIDENCE_FACTOR = 0.5;
+/** In low-wind scenes candidates are still reported, with confidence capped here. */
+export const LOW_WIND_MAX_CONFIDENCE = 0.5;
+/** Fragments separated by up to this gap (metres) count as one slick. The
+ * candidate mask is dilated by ceil(gap / 2 / pixel size) px (2 px at 16 m)
+ * for labelling only; areas and stats use the original pixels. 0 = off. */
+export const MERGE_GAP_M = 50;
 // -----------------------------------------------------------------------------
 
 export interface Grid {
@@ -61,6 +65,8 @@ export interface Slick {
   /** Major/minor axis ratio from second moments (1 = round). */
   elongation: number;
   confidence: number;
+  /** e.g. ["low wind"] when the scene is low wind. */
+  flags: string[];
   /** Outline as [lon, lat] ring (convex hull of the blob's pixel corners). */
   polygon: [number, number][];
 }
@@ -84,6 +90,7 @@ export interface DetectOptions {
   landBufferM?: number;
   morphSize?: number;
   minAreaKm2?: number;
+  mergeGapM?: number;
 }
 
 // ---- Building blocks (exported for tests) ----------------------------------
@@ -232,7 +239,7 @@ export function confidenceOf(contrastDb: number, areaKm2: number, elongation: nu
   const s = Math.min(1, Math.max(0, Math.log(areaKm2 / MIN_AREA_KM2) / Math.log(CONF_FULL_AREA_KM2 / MIN_AREA_KM2)));
   const e = Math.min(1, Math.max(0, (elongation - 1) / (CONF_FULL_ELONGATION - 1)));
   const conf = CONF_W_CONTRAST * c + CONF_W_SIZE * s + CONF_W_ELONGATION * e;
-  return Math.round((lowWind ? conf * LOW_WIND_CONFIDENCE_FACTOR : conf) * 100) / 100;
+  return Math.round((lowWind ? Math.min(conf, LOW_WIND_MAX_CONFIDENCE) : conf) * 100) / 100;
 }
 
 function convexHull(points: [number, number][]): [number, number][] {
@@ -251,6 +258,7 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
   const o = {
     medianWindow: MEDIAN_WINDOW, waterMaxDb: WATER_MAX_DB, darkContrastDb: DARK_CONTRAST_DB,
     localWindow: LOCAL_WINDOW, landBufferM: LAND_BUFFER_M, morphSize: MORPH_SIZE, minAreaKm2: MIN_AREA_KM2,
+    mergeGapM: MERGE_GAP_M,
     ...opts,
   };
   const { width: w, height: h, bbox } = grid;
@@ -311,7 +319,11 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
   // d. clean-up + label
   let mask = close(open(candidate, w, h, r), w, h, r);
   for (let i = 0; i < n; i++) if (!water[i] || nearLand[i]) mask[i] = 0; // closing must not grow onto land
-  const { labels: raw, count } = label(mask, w, h);
+  // Merge nearby fragments: label a dilated copy, then keep labels only on
+  // the original candidate pixels.
+  const mergeR = o.mergeGapM > 0 ? Math.ceil(o.mergeGapM / 2 / Math.min(pxM.x, pxM.y)) : 0;
+  const { labels: raw, count } = label(mergeR ? dilate(mask, w, h, mergeR) : mask, w, h);
+  for (let i = 0; i < n; i++) if (!mask[i]) raw[i] = 0;
   mask = new Uint8Array(0);
 
   // e./f. blob stats
@@ -331,6 +343,7 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
   const slicks: Slick[] = [];
   for (let l = 1; l <= count; l++) {
     const px = xs[l].length;
+    if (!px) continue;
     const areaKm2 = px * pixelKm2;
     if (areaKm2 < o.minAreaKm2) continue;
     let cx = 0, cy = 0;
@@ -358,6 +371,7 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
       contrastDb: round(contrastDb, 2),
       elongation: round(elongation, 2),
       confidence: confidenceOf(contrastDb, areaKm2, elongation, lowWind),
+      flags: lowWind ? ["low wind"] : [],
       polygon: [...hull, hull[0]].map(([a, b]) => [round(a, 6), round(b, 6)]),
     });
   }

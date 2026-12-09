@@ -70,9 +70,11 @@ describe("building blocks", () => {
     expect(elongationOf(ln.xs, ln.ys)).toBeGreaterThan(10);
   });
 
-  it("confidence rises with contrast and is halved in low wind", () => {
+  it("confidence rises with contrast and is capped at 0.5 in low wind", () => {
     expect(confidenceOf(8, 1, 3, false)).toBeGreaterThan(confidenceOf(3, 1, 3, false));
-    expect(confidenceOf(8, 1, 3, true)).toBeCloseTo(confidenceOf(8, 1, 3, false) / 2, 1);
+    expect(confidenceOf(8, 5, 5, false)).toBeGreaterThan(0.5);
+    expect(confidenceOf(8, 5, 5, true)).toBe(0.5);
+    expect(confidenceOf(1, 0.05, 1, true)).toBe(confidenceOf(1, 0.05, 1, false)); // below the cap: unchanged
   });
 });
 
@@ -122,8 +124,34 @@ describe("detectSlicks on a synthetic scene", () => {
     expect(d.labels[150 * W + 150]).toBe(1);
   });
 
-  it("flags low wind when most water is very dark", () => {
+  it("merges fragments within 50 m into one slick", () => {
+    // Cut the slick into three pieces with 50 m (5 px) gaps of clean sea:
+    // too wide for the 3x3 close, within MERGE_GAP_M (50 m).
+    const g = scene({ seed: 3 });
+    const sea = scene({ slick: false, seed: 3 });
+    for (const gx of [128, 172]) for (let y = 0; y < H; y++) for (let x = gx; x < gx + 5; x++) g.data[y * W + x] = sea.data[y * W + x];
+    // small minimum area so the end pieces are counted, not dropped
+    expect(detectSlicks(g, { mergeGapM: 0, minAreaKm2: 0.005 }).slicks.length).toBe(3);
+    const merged = detectSlicks(g, { minAreaKm2: 0.005 });
+    expect(merged.slicks).toHaveLength(1);
+    // area counts only the dark pixels, not the gaps
+    expect(merged.slicks[0].areaKm2).toBeLessThan(detectSlicks(scene({ seed: 3 })).slicks[0].areaKm2 + 0.001);
+  });
+
+  it("keeps fragments further apart than 50 m separate", () => {
+    const g = scene({ seed: 4 });
+    const sea = scene({ slick: false, seed: 4 });
+    for (let y = 0; y < H; y++) for (let x = 140; x < 160; x++) g.data[y * W + x] = sea.data[y * W + x]; // 200 m gap
+    expect(detectSlicks(g, { minAreaKm2: 0.02 }).slicks).toHaveLength(2);
+  });
+
+  it("flags low wind but still reports candidates, capped and marked", () => {
     const d = detectSlicks(scene({ seaDb: -24, slickDb: -32 }));
     expect(d.flags).toContain("low wind, unreliable");
+    expect(d.slicks.length).toBeGreaterThan(0);
+    for (const s of d.slicks) {
+      expect(s.confidence).toBeLessThanOrEqual(0.5);
+      expect(s.flags).toContain("low wind");
+    }
   });
 });
