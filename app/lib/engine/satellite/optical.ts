@@ -20,8 +20,8 @@ import { gridFor, PROCESS_URL } from "./fetch";
 // ---- Tunable thresholds -----------------------------------------------------
 /** Sentinel-2 L2A catalogue collection id. */
 export const S2_COLLECTION = "sentinel-2-l2a";
-/** Scenes above this cloud-cover percentage are discarded. */
-export const MAX_CLOUD_COVER = 30;
+/** A candidate scene is rejected unless at least this share of AOI pixels is valid (not cloud). */
+export const MIN_VALID_FRACTION = 0.8;
 /** dNBR above this flags a pixel as burn / vegetation loss. */
 export const DNBR_THRESHOLD = 0.27;
 /** dNDVI above this flags a pixel as burn / vegetation loss. */
@@ -36,7 +36,10 @@ export interface OpticalScene {
   id: string;
   datetime: string;
   date: string;
+  /** Tile cloud-cover metadata (0–100); NOT used for selection. */
   cloudCover: number;
+  /** Share of AOI pixels that are usable (non-cloud), set during selection. */
+  aoiValidFraction?: number;
 }
 
 /** One Sentinel-2 L2A scene: surface reflectance (0..1) bands + classification. */
@@ -78,12 +81,18 @@ export async function searchOpticalScenes(
       features: { id: string; properties: Record<string, unknown> }[];
       context?: { next?: number };
     };
+    const seen = new Set<string>();
     for (const f of body.features) {
       const dt = String(f.properties.datetime);
+      const date = dt.slice(0, 10);
+      // One record per date: adjacent tiles share a date but the fetch
+      // (timeRange + mosaic) already combines them.
+      if (seen.has(date)) continue;
+      seen.add(date);
       scenes.push({
         id: f.id,
         datetime: dt,
-        date: dt.slice(0, 10),
+        date,
         cloudCover: Number(f.properties["eo:cloud_cover"] ?? 100),
       });
     }
@@ -92,15 +101,63 @@ export async function searchOpticalScenes(
   return scenes.sort((a, b) => a.datetime.localeCompare(b.datetime));
 }
 
-/** Least-cloudy scene under MAX_CLOUD_COVER, or undefined if every scene is cloudier. */
-export function leastCloudy(scenes: OpticalScene[], maxCloud = MAX_CLOUD_COVER): OpticalScene | undefined {
-  const candidates = scenes.filter((s) => s.cloudCover < maxCloud);
-  if (!candidates.length) return undefined;
-  return candidates.reduce((m, s) => (s.cloudCover < m.cloudCover ? s : m));
+/**
+ * Share of pixels whose SCL class is usable (not cloud, shadow, cirrus,
+ * no-data or saturated). Computed inside the AOI, unlike the tile metadata.
+ */
+export function sclValidFraction(scl: Uint8Array): number {
+  if (!scl.length) return 0;
+  let valid = 0;
+  for (let i = 0; i < scl.length; i++) if (!SCL_CLOUD.has(scl[i])) valid++;
+  return valid / scl.length;
 }
 
 /** Sentinel-2 L2A surface reflectance is stored as DN with scale 1e-4 (×10000). */
 export const REFLECTANCE_SCALE = 10000;
+
+const SCL_EVALSCRIPT = `//VERSION=3
+function setup() {
+  return { input: [{ bands: ["SCL"], units: "DN" }], output: { bands: 1, sampleType: "FLOAT32" } };
+}
+function evaluatePixel(s) {
+  return [s.SCL];
+}`;
+
+/** Fetch just the SCL band (scene classification) to compute the AOI cloud fraction. */
+export async function fetchScl(
+  scene: OpticalScene, bbox: BBox, fetchImpl: typeof fetch = fetch,
+): Promise<Uint8Array> {
+  const token = await getToken(fetchImpl);
+  const { width, height } = gridFor(bbox);
+  const body = {
+    input: {
+      bounds: { bbox, properties: { crs: "http://www.opengis.net/def/crs/EPSG/0/4326" } },
+      data: [
+        {
+          type: S2_COLLECTION,
+          dataFilter: {
+            timeRange: { from: `${scene.date}T00:00:00Z`, to: `${scene.date}T23:59:59Z` },
+            maxCloudCoverage: 100,
+          },
+        },
+      ],
+    },
+    output: { width, height, responses: [{ identifier: "default", format: { type: "image/tiff" } }] },
+    evalscript: SCL_EVALSCRIPT,
+  };
+  const res = await fetchImpl(PROCESS_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "image/tiff" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new SatelliteApiError(`Process API failed for ${scene.date} (${res.status}): ${(await res.text()).slice(0, 300)}`, res.status);
+  }
+  const tiff = await fromArrayBuffer(await res.arrayBuffer());
+  const image = await tiff.getImage();
+  const [band] = (await image.readRasters()) as unknown as Float32Array[];
+  return Uint8Array.from(band, (v) => Math.round(v));
+}
 
 const EVALSCRIPT = `//VERSION=3
 function setup() {

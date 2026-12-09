@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  detectOpticalChange, ndvi, nbr, sclValid,
+  detectOpticalChange, ndvi, nbr, sclValid, sclValidFraction,
   type OpticalImage,
 } from "../../lib/engine/satellite/optical";
 import type { BBox } from "../../lib/engine/satellite/geo";
@@ -31,6 +31,15 @@ describe("optical indices", () => {
   it("mask cloud / shadow / no-data SCL classes", () => {
     const scl = Uint8Array.from([4, 9, 3, 8, 10, 0, 1, 6]);
     expect([...sclValid(scl)]).toEqual([1, 0, 0, 0, 0, 0, 0, 1]);
+  });
+
+  it("measures the valid (non-cloud) pixel fraction", () => {
+    // 5 usable of 8 pixels → 62.5%
+    const scl = Uint8Array.from([4, 5, 6, 7, 2, 9, 3, 10]);
+    expect(sclValidFraction(scl)).toBeCloseTo(0.625);
+    expect(sclValidFraction(new Uint8Array([4, 4, 4, 4]))).toBe(1);
+    expect(sclValidFraction(new Uint8Array([8, 9, 10, 3]))).toBe(0);
+    expect(sclValidFraction(new Uint8Array([]))).toBe(0);
   });
 });
 
