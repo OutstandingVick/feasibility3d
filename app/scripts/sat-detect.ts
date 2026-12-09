@@ -15,7 +15,7 @@ import { groupPasses, searchScenes } from "../lib/engine/satellite/catalog";
 import { MIN_AREA_KM2, detectSlicks } from "../lib/engine/satellite/detect";
 import { fetchVV, gridFor } from "../lib/engine/satellite/fetch";
 import { bboxAround } from "../lib/engine/satellite/geo";
-import { outDir, writeSceneReport } from "../lib/engine/satellite/report";
+import { type SceneSummary, outDir, writeSceneReport } from "../lib/engine/satellite/report";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const envFile = path.join(ROOT, ".env.local");
@@ -63,6 +63,8 @@ async function main() {
   console.log(`${scenes.length} scene(s), ${passes.length} pass(es)\n`);
 
   const rows: string[][] = [];
+  type Ranked = SceneSummary["slicks"][number] & { scene: string };
+  const all: Ranked[] = [];
   const dirs: string[] = [];
   for (const scene of passes) {
     process.stdout.write(`  ${scene.date} ${scene.orbitDirection.toLowerCase()} … `);
@@ -74,6 +76,7 @@ async function main() {
       const summary = writeSceneReport(dir, scene, raster, det, point);
       dirs.push(dir);
       const s = summary.slicks;
+      for (const x of s) all.push({ ...x, scene: `${scene.date} ${scene.orbitDirection.slice(0, 4).toLowerCase()}` });
       const largest = s.reduce((m, x) => Math.max(m, x.areaKm2), 0);
       const nearest = s.length ? s.reduce((m, x) => (x.distanceKm < m.distanceKm ? x : m)) : null;
       const best = s.reduce((m, x) => Math.max(m, x.confidence), 0);
@@ -91,11 +94,27 @@ async function main() {
     }
   }
 
-  const head = ["scene (UTC)", "orbit", "slicks", "largest km²", "nearest km", "max conf", "flags"];
-  const widths = head.map((h, c) => Math.max(h.length, ...rows.map((r) => r[c].length)));
-  const line = (r: string[]) => r.map((v, c) => v.padEnd(widths[c])).join("  ");
-  console.log("\n" + line(head) + "\n" + widths.map((n) => "-".repeat(n)).join("  "));
-  rows.forEach((r) => console.log(line(r)));
+  const table = (head: string[], body: string[][]) => {
+    const widths = head.map((h, c) => Math.max(h.length, ...body.map((r) => r[c].length)));
+    const line = (r: string[]) => r.map((v, c) => v.padEnd(widths[c])).join("  ");
+    console.log("\n" + line(head) + "\n" + widths.map((n) => "-".repeat(n)).join("  "));
+    body.forEach((r) => console.log(line(r)));
+  };
+  table(["scene (UTC)", "orbit", "slicks", "largest km²", "nearest km", "max conf", "flags"], rows);
+
+  // Top 5 slicks across all scenes, ranked by confidence × elongation.
+  const top = all.sort((a, b) => b.confidence * b.elongation - a.confidence * a.elongation).slice(0, 5);
+  if (top.length) {
+    console.log("\nTop 5 slicks (confidence × elongation). Distance/bearing from the reported point.");
+    table(
+      ["#", "scene", "score", "conf", "elong", "area km²", "length km", "width km", "axis°", "dist km", "bearing", "flags"],
+      top.map((x, k) => [
+        String(k + 1), x.scene, (x.confidence * x.elongation).toFixed(2), x.confidence.toFixed(2), x.elongation.toFixed(2),
+        x.areaKm2.toFixed(3), x.lengthKm.toFixed(2), x.widthKm.toFixed(2), x.orientationDeg.toFixed(0),
+        x.distanceKm.toFixed(2), `${x.bearingDeg.toFixed(0)}° ${x.direction}`, x.flags.join("; ") || "-",
+      ]),
+    );
+  }
   console.log("\nOutput:");
   dirs.forEach((d) => console.log("  " + path.relative(process.cwd(), d)));
   if (rows.every((r) => r[6].startsWith("ERROR"))) process.exit(4);

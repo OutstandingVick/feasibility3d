@@ -5,7 +5,8 @@ import { PNG } from "pngjs";
 import type { Scene } from "./catalog";
 import type { Detection } from "./detect";
 import type { Raster } from "./fetch";
-import { haversineKm } from "./geo";
+import { compass } from "./detect";
+import { bearingDeg, haversineKm } from "./geo";
 
 /** dB range mapped to black..white in radar.png. */
 export const DISPLAY_MIN_DB = -30;
@@ -19,7 +20,8 @@ export interface SceneSummary {
   flags: string[];
   waterFraction: number;
   lowWindFraction: number;
-  slicks: (Omit<Detection["slicks"][number], "polygon"> & { distanceKm: number })[];
+  /** distance, bearing and compass direction are from the reported point to the slick centroid. */
+  slicks: (Omit<Detection["slicks"][number], "polygon"> & { distanceKm: number; bearingDeg: number; direction: string })[];
 }
 
 export function outDir(baseDir: string, date: string, p: Point, orbit?: string) {
@@ -64,10 +66,15 @@ export function writeSceneReport(
     d[o + 3] = 255;
   }));
 
-  const slicks = det.slicks.map(({ polygon: _p, ...s }) => ({
-    ...s,
-    distanceKm: Math.round(haversineKm(point.lat, point.lon, s.centroid.lat, s.centroid.lon) * 1000) / 1000,
-  }));
+  const slicks = det.slicks.map(({ polygon: _p, ...s }) => {
+    const b = bearingDeg(point.lat, point.lon, s.centroid.lat, s.centroid.lon);
+    return {
+      ...s,
+      distanceKm: Math.round(haversineKm(point.lat, point.lon, s.centroid.lat, s.centroid.lon) * 1000) / 1000,
+      bearingDeg: Math.round(b * 10) / 10,
+      direction: compass(b),
+    };
+  });
 
   const geojson = {
     type: "FeatureCollection",

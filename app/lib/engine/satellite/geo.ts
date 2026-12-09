@@ -26,3 +26,11 @@ export function pixelSizeM(bbox: BBox, width: number, height: number): { x: numb
     y: (((bbox[3] - bbox[1]) / height) * KM_PER_DEG_LAT) * 1000,
   };
 }
+
+/** Initial bearing from point 1 to point 2, degrees clockwise from north (0–360). */
+export function bearingDeg(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const r = (d: number) => (d * Math.PI) / 180;
+  const y = Math.sin(r(lon2 - lon1)) * Math.cos(r(lat2));
+  const x = Math.cos(r(lat1)) * Math.sin(r(lat2)) - Math.sin(r(lat1)) * Math.cos(r(lat2)) * Math.cos(r(lon2 - lon1));
+  return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+}
