@@ -48,3 +48,4 @@ data/
 !/desktop/postgres/.gitkeep
 .data/
 /scripts/out/
+/scripts/cache/
