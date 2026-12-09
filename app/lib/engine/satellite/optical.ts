@@ -257,6 +257,9 @@ export interface ChangeRegion {
   distanceKm: number;
   bearingDeg: number;
   direction: string;
+  /** Mean dNBR (NBR_before − NBR_after) and dNDVI over the region's pixels. */
+  meanDnbr: number;
+  meanDndvi: number;
 }
 
 export interface ChangeResult {
@@ -312,9 +315,11 @@ export function detectOpticalChange(before: OpticalImage, after: OpticalImage, o
   const { labels, count } = label(mask, w, h);
   const xs: number[][] = Array.from({ length: count + 1 }, () => []);
   const ys: number[][] = Array.from({ length: count + 1 }, () => []);
+  const sumDNbr = new Float64Array(count + 1);
+  const sumDNdvi = new Float64Array(count + 1);
   for (let i = 0; i < n; i++) {
     const l = labels[i];
-    if (l) { xs[l].push(i % w); ys[l].push((i / w) | 0); }
+    if (l) { xs[l].push(i % w); ys[l].push((i / w) | 0); sumDNbr[l] += dNbr[i]; sumDNdvi[l] += dNdvi[i]; }
   }
 
   const regions: ChangeRegion[] = [];
@@ -336,6 +341,8 @@ export function detectOpticalChange(before: OpticalImage, after: OpticalImage, o
       distanceKm: round(haversineKm(opts.point.lat, opts.point.lon, centroid.lat, centroid.lon), 3),
       bearingDeg: round(b, 1),
       direction: compass(b),
+      meanDnbr: round(sumDNbr[l] / px, 3),
+      meanDndvi: round(sumDNdvi[l] / px, 3),
     });
   }
 

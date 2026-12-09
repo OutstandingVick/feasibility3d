@@ -136,10 +136,11 @@ async function main() {
   writeOpticalReport(dir, point, beforeScene, beforeImg, afterScene, afterImg, result);
 
   const regions = result.regions.sort((a, b) => b.areaKm2 - a.areaKm2);
-  const head = ["#", "area km²", "dist km", "bearing", "dir", "centroid"];
+  const head = ["#", "area km²", "dist km", "bearing", "dir", "mean dNBR", "mean dNDVI", "centroid"];
   const body = regions.map((r, k) => [
     String(k + 1), r.areaKm2.toFixed(3), r.distanceKm.toFixed(2),
-    `${r.bearingDeg.toFixed(0)}°`, r.direction, `${r.centroid.lat}, ${r.centroid.lon}`,
+    `${r.bearingDeg.toFixed(0)}°`, r.direction, r.meanDnbr.toFixed(3), r.meanDndvi.toFixed(3),
+    `${r.centroid.lat}, ${r.centroid.lon}`,
   ]);
   const widths = head.map((h, c) => Math.max(h.length, ...body.map((r) => String(r[c]).length)));
   const line = (r: string[]) => r.map((v, c) => String(v).padEnd(widths[c])).join("  ");
