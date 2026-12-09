@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  close, confidenceOf, detectSlicks, elongationOf, label, medianFilter, open, toDb,
+  close, confidenceOf, MIN_DB, detectSlicks, elongationOf, label, medianFilter, open, toDb,
   type Grid,
 } from "../../lib/engine/satellite/detect";
 
@@ -32,11 +32,12 @@ function scene({ seaDb = -18, slickDb = -26, slick = true, landCols = 0, seed = 
 }
 
 describe("building blocks", () => {
-  it("toDb converts linear and marks no-data as NaN", () => {
+  it("toDb converts linear, floors zero backscatter and keeps no-data as NaN", () => {
     const out = toDb(new Float32Array([1, 0.1, 0, NaN]));
     expect(out[0]).toBeCloseTo(0);
     expect(out[1]).toBeCloseTo(-10);
-    expect(Number.isNaN(out[2]) && Number.isNaN(out[3])).toBe(true);
+    expect(out[2]).toBe(MIN_DB); // below the noise floor is very dark, not missing
+    expect(Number.isNaN(out[3])).toBe(true);
   });
 
   it("median filter removes a single bright speckle", () => {
@@ -111,6 +112,14 @@ describe("detectSlicks on a synthetic scene", () => {
     expect(near.slicks).toHaveLength(1);
     expect(near.slicks[0].areaKm2).toBeLessThan(far.slicks[0].areaKm2);
     for (let y = 0; y < H; y++) for (let x = 0; x < 115; x++) expect(near.labels[y * W + x]).toBe(0);
+  });
+
+  it("still finds a slick whose core is below the noise floor (zeros)", () => {
+    const g = scene();
+    for (let y = 146; y <= 154; y++) for (let x = 125; x <= 175; x++) g.data[y * W + x] = 0;
+    const d = detectSlicks(g);
+    expect(d.slicks).toHaveLength(1);
+    expect(d.labels[150 * W + 150]).toBe(1);
   });
 
   it("flags low wind when most water is very dark", () => {

@@ -12,6 +12,8 @@ import type { BBox } from "./geo";
 import { kmPerDegLon } from "./geo";
 
 // ---- Tunable thresholds -----------------------------------------------------
+/** Floor for zero/negative backscatter (below the noise floor = very dark, still valid). */
+export const MIN_DB = -40;
 /** Median filter window (pixels, odd) to suppress speckle. */
 export const MEDIAN_WINDOW = 5;
 /** Water: filtered backscatter below this (dB). Land/structures are brighter. */
@@ -43,7 +45,7 @@ export const LOW_WIND_CONFIDENCE_FACTOR = 0.5;
 export interface Grid {
   width: number;
   height: number;
-  /** Linear sigma0. NaN or <= 0 = no data. */
+  /** Linear sigma0. NaN = no data; 0 = below noise floor (clamped to MIN_DB). */
   data: Float32Array;
   bbox: BBox;
 }
@@ -90,7 +92,7 @@ export function toDb(linear: Float32Array): Float32Array {
   const out = new Float32Array(linear.length);
   for (let i = 0; i < linear.length; i++) {
     const v = linear[i];
-    out[i] = v > 0 && Number.isFinite(v) ? 10 * Math.log10(v) : NaN;
+    out[i] = Number.isNaN(v) ? NaN : v > 0 ? Math.max(MIN_DB, 10 * Math.log10(v)) : MIN_DB;
   }
   return out;
 }
