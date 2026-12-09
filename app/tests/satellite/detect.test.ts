@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  close, compass, confidenceOf, fillHoles, hysteresis, MIN_DB, waterBackground, detectSlicks, elongationOf, label, medianFilter, open, toDb,
+  close, compass, confidenceOf, dropSmallRegions, fillHoles, hysteresis, rankScore, MIN_DB, waterBackground, detectSlicks, elongationOf, label, medianFilter, open, toDb,
   type Grid,
 } from "../../lib/engine/satellite/detect";
+import { seenInScenes } from "../../lib/engine/satellite/persist";
 
 /** Deterministic PRNG so the speckle is reproducible. */
 function rng(seed: number) {
@@ -103,6 +104,29 @@ describe("segmentation helpers", () => {
     expect(f[0]).toBe(0);
   });
 
+  it("hysteresis growth stops at maxDist from the seed", () => {
+    const grow = new Uint8Array(20).fill(1);
+    const seed = new Uint8Array(20); seed[0] = 1;
+    expect(hysteresis(seed, grow, 20, 1, 5).reduce((a, b) => a + b, 0)).toBe(6); // pixels 0..5
+  });
+
+  it("drops seed regions smaller than the minimum", () => {
+    const m = new Uint8Array(30); m[0] = 1; for (let i = 10; i < 22; i++) m[i] = 1;
+    expect([...dropSmallRegions(m, 30, 1, 10)].reduce((a, b) => a + b, 0)).toBe(12);
+  });
+
+  it("rank score follows confidence × contrast × sqrt(area) × min(elong,4)/4", () => {
+    expect(rankScore({ confidence: 0.5, contrastDb: 4, areaKm2: 4, elongation: 8 })).toBeCloseTo(4);
+    expect(rankScore({ confidence: 0.5, contrastDb: 4, areaKm2: 4, elongation: 2 })).toBeCloseTo(2);
+  });
+
+  it("links slicks from different scenes within 3 km", () => {
+    const at = (scene: string, lat: number, lon: number) => ({ scene, centroid: { lat, lon } });
+    const n = seenInScenes([at("a", 3, 6), at("b", 3.02, 6), at("c", 3.04, 6), at("b", 3.5, 6), at("a", 3.001, 6)]);
+    // a/b/c chain within ~2.2 km steps → 3 scenes; the far one alone
+    expect(n).toEqual([3, 3, 3, 1, 3]);
+  });
+
   it("compass names", () => {
     expect([0, 44, 46, 90, 180, 225, 315, 359].map(compass)).toEqual(["N", "NE", "NE", "E", "S", "SW", "NW", "N"]);
   });
@@ -112,6 +136,8 @@ describe("detectSlicks on a synthetic scene", () => {
   it("finds the fake dark slick with sensible stats", () => {
     const d = detectSlicks(scene());
     expect(d.flags).toEqual([]);
+    expect(d.darkFraction).toBeGreaterThan(0);
+    expect(d.darkFraction).toBeLessThan(0.1);
     expect(d.slicks).toHaveLength(1);
     const s = d.slicks[0];
     // true area of the ellipse: π·40·8 px × 100 m² ≈ 0.1005 km²
@@ -157,13 +183,15 @@ describe("detectSlicks on a synthetic scene", () => {
   it("merges fragments within 50 m into one slick", () => {
     // Cut the slick into three pieces with 70 m (7 px) gaps of clean sea. The
     // median filter and hysteresis eat ~1 px of each gap edge, leaving ~50 m:
-    // too wide for the radius-2 smoothing close alone, within MERGE_GAP_M.
+    // within MERGE_GAP_M. Smoothing is set to radius 1 here so the test
+    // isolates merging (at 10 m pixels the default radius-3 close bridges
+    // ~60 m gaps by itself).
     const g = scene({ seed: 3 });
     const sea = scene({ slick: false, seed: 3 });
     for (const gx of [128, 172]) for (let y = 0; y < H; y++) for (let x = gx; x < gx + 7; x++) g.data[y * W + x] = sea.data[y * W + x];
     // small minimum area so the end pieces are counted, not dropped
-    expect(detectSlicks(g, { mergeGapM: 0, minAreaKm2: 0.005 }).slicks.length).toBe(3);
-    const merged = detectSlicks(g, { minAreaKm2: 0.005 });
+    expect(detectSlicks(g, { mergeGapM: 0, minAreaKm2: 0.005, smoothCloseRadius: 1 }).slicks.length).toBe(3);
+    const merged = detectSlicks(g, { minAreaKm2: 0.005, smoothCloseRadius: 1 });
     expect(merged.slicks).toHaveLength(1);
     // area counts only the dark pixels, not the gaps
     expect(merged.slicks[0].areaKm2).toBeLessThan(detectSlicks(scene({ seed: 3 })).slicks[0].areaKm2 + 0.001);
@@ -206,6 +234,12 @@ describe("detectSlicks on a synthetic scene", () => {
     expect(s.lengthKm).toBeLessThan(0.9);
     expect(s.widthKm).toBeGreaterThan(0.12);
     expect(s.widthKm).toBeLessThan(0.22);
+  });
+
+  it("penalises confidence by the scene's dark fraction", () => {
+    const d = detectSlicks(scene());
+    const s = d.slicks[0];
+    expect(s.confidence).toBeCloseTo(confidenceOf(s.contrastDb, s.areaKm2, s.elongation, false) * (1 - d.darkFraction), 1);
   });
 
   it("flags low wind but still reports candidates, capped and marked", () => {

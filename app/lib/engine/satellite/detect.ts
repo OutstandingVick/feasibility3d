@@ -29,7 +29,11 @@ export const BG_WINDOW = 201;
  * bilinearly upsampled (speed). */
 export const BG_DOWNSAMPLE = 4;
 /** Radius (pixels) of the closing applied after filling holes in each slick. */
-export const SMOOTH_CLOSE_RADIUS = 2;
+export const SMOOTH_CLOSE_RADIUS = 3;
+/** A seed region (8-connected seed pixels) needs at least this many pixels to grow. */
+export const MIN_SEED_PIXELS = 10;
+/** Hysteresis growth stops this far (metres) from the seed pixel it started from. */
+export const MAX_GROW_M = 3000;
 /** Ignore pixels this close to land (metres), e.g. mangrove edges. */
 export const LAND_BUFFER_M = 100;
 /** Structuring element (pixels, odd) for morphological open then close. */
@@ -89,6 +93,9 @@ export interface Detection {
   flags: string[];
   waterFraction: number;
   lowWindFraction: number;
+  /** Share of water pixels at least GROW_CONTRAST_DB below background. Every
+   * slick's confidence is multiplied by (1 - darkFraction). */
+  darkFraction: number;
   /** Filtered dB image (for rendering). */
   db: Float32Array;
   /** Slick label per pixel (0 = none, else Slick.id). */
@@ -103,6 +110,8 @@ export interface DetectOptions {
   bgWindow?: number;
   bgDownsample?: number;
   smoothCloseRadius?: number;
+  minSeedPixels?: number;
+  maxGrowM?: number;
   landBufferM?: number;
   morphSize?: number;
   minAreaKm2?: number;
@@ -333,15 +342,26 @@ export function waterBackground(
   return out;
 }
 
-/** Grow `seed` into 8-connected `grow` pixels (hysteresis). Seeds must be in grow. */
-export function hysteresis(seed: Uint8Array, grow: Uint8Array, w: number, h: number): Uint8Array {
+/**
+ * Grow `seed` into 8-connected `grow` pixels (hysteresis). Seeds must be in
+ * grow. With `maxDist`, a grown pixel must lie within maxDist (metres, using
+ * pixel sizes sx, sy) of the seed pixel its growth started from.
+ */
+export function hysteresis(
+  seed: Uint8Array, grow: Uint8Array, w: number, h: number,
+  maxDist = Infinity, sx = 1, sy = 1,
+): Uint8Array {
   const out = new Uint8Array(seed.length);
-  const stack = new Int32Array(seed.length);
-  let top = 0;
-  for (let i = 0; i < seed.length; i++) if (seed[i] && grow[i]) { out[i] = 1; stack[top++] = i; }
-  while (top) {
-    const i = stack[--top];
+  const origin = new Int32Array(seed.length);
+  // breadth-first so each pixel is reached from its nearest seed front
+  const queue = new Int32Array(seed.length);
+  let head = 0, tail = 0;
+  for (let i = 0; i < seed.length; i++) if (seed[i] && grow[i]) { out[i] = 1; origin[i] = i; queue[tail++] = i; }
+  const max2 = maxDist * maxDist;
+  while (head < tail) {
+    const i = queue[head++];
     const x = i % w, y = (i / w) | 0;
+    const o = origin[i], ox = o % w, oy = (o / w) | 0;
     for (let dy = -1; dy <= 1; dy++) {
       const yy = y + dy;
       if (yy < 0 || yy >= h) continue;
@@ -349,10 +369,24 @@ export function hysteresis(seed: Uint8Array, grow: Uint8Array, w: number, h: num
         const xx = x + dx;
         if (xx < 0 || xx >= w) continue;
         const j = yy * w + xx;
-        if (grow[j] && !out[j]) { out[j] = 1; stack[top++] = j; }
+        if (!grow[j] || out[j]) continue;
+        const ex = (xx - ox) * sx, ey = (yy - oy) * sy;
+        if (ex * ex + ey * ey > max2) continue;
+        out[j] = 1; origin[j] = o; queue[tail++] = j;
       }
     }
   }
+  return out;
+}
+
+/** Keep only 8-connected regions with at least `min` pixels. */
+export function dropSmallRegions(mask: Uint8Array, w: number, h: number, min: number): Uint8Array {
+  if (min <= 1) return mask.slice();
+  const { labels, count } = label(mask, w, h);
+  const size = new Int32Array(count + 1);
+  for (const l of labels) if (l) size[l]++;
+  const out = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) if (labels[i] && size[labels[i]] >= min) out[i] = 1;
   return out;
 }
 
@@ -413,6 +447,12 @@ export function axesOf(xs: number[], ys: number[], sx: number, sy: number) {
   return { orientationDeg: orientation, lengthM: a1 - a0 + pixel, widthM: b1 - b0 + pixelB };
 }
 
+/** Ranking score: confidence × contrast (dB) × sqrt(area km²) × min(elongation, 4)/4. */
+export const RANK_MAX_ELONGATION = 4;
+export function rankScore(s: Pick<Slick, "confidence" | "contrastDb" | "areaKm2" | "elongation">): number {
+  return s.confidence * Math.max(0, s.contrastDb) * Math.sqrt(s.areaKm2) * (Math.min(s.elongation, RANK_MAX_ELONGATION) / RANK_MAX_ELONGATION);
+}
+
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 /** 8-point compass name for a bearing in degrees. */
 export const compass = (deg: number) => COMPASS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
@@ -423,7 +463,7 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
   const o = {
     medianWindow: MEDIAN_WINDOW, waterMaxDb: WATER_MAX_DB, darkContrastDb: DARK_CONTRAST_DB,
     growContrastDb: GROW_CONTRAST_DB, bgWindow: BG_WINDOW, bgDownsample: BG_DOWNSAMPLE,
-    smoothCloseRadius: SMOOTH_CLOSE_RADIUS, landBufferM: LAND_BUFFER_M, morphSize: MORPH_SIZE, minAreaKm2: MIN_AREA_KM2,
+    smoothCloseRadius: SMOOTH_CLOSE_RADIUS, minSeedPixels: MIN_SEED_PIXELS, maxGrowM: MAX_GROW_M, landBufferM: LAND_BUFFER_M, morphSize: MORPH_SIZE, minAreaKm2: MIN_AREA_KM2,
     mergeGapM: MERGE_GAP_M,
     ...opts,
   };
@@ -467,12 +507,16 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
   // c. background + hysteresis threshold
   const bg = waterBackground(db, water, w, h, o.bgWindow, o.bgDownsample);
   const seed = new Uint8Array(n), grow = new Uint8Array(n);
+  let darkCount = 0;
   for (let i = 0; i < n; i++) {
-    if (!water[i] || nearLand[i] || Number.isNaN(bg[i])) continue;
+    if (!water[i] || Number.isNaN(bg[i])) continue;
     const d = bg[i] - db[i];
+    if (d >= o.growContrastDb) darkCount++;
+    if (nearLand[i]) continue;
     if (d >= o.growContrastDb) grow[i] = 1;
     if (d >= o.darkContrastDb) seed[i] = 1;
   }
+  const darkFraction = waterCount ? darkCount / waterCount : 0;
   const allowed = new Uint8Array(n);
   for (let i = 0; i < n; i++) allowed[i] = water[i] && !nearLand[i] ? 1 : 0;
 
@@ -483,7 +527,8 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
     for (let i = 0; i < n; i++) if (!m[i]) lab[i] = 0;
     return { lab, c };
   };
-  let mask = hysteresis(open(seed, w, h, r), grow, w, h);
+  // Only strong seed regions grow, and not further than maxGrowM from their seed.
+  let mask = hysteresis(dropSmallRegions(seed, w, h, o.minSeedPixels), grow, w, h, o.maxGrowM, pxM.x, pxM.y);
   const filled = fillHoles(mergeLabel(mask).lab, w, h);
   for (let i = 0; i < n; i++) mask[i] = filled[i] ? 1 : 0;
   mask = close(mask, w, h, o.smoothCloseRadius);
@@ -539,14 +584,14 @@ export function detectSlicks(grid: Grid, opts: DetectOptions = {}): Detection {
       orientationDeg: round(axes.orientationDeg, 1),
       lengthKm: round(axes.lengthM / 1000, 3),
       widthKm: round(axes.widthM / 1000, 3),
-      confidence: confidenceOf(contrastDb, areaKm2, elongation, lowWind),
+      confidence: round(confidenceOf(contrastDb, areaKm2, elongation, lowWind) * (1 - darkFraction), 2),
       flags: lowWind ? ["low wind"] : [],
       polygon: [...hull, hull[0]].map(([a, b]) => [round(a, 6), round(b, 6)]),
     });
   }
   for (let i = 0; i < n; i++) if (raw[i]) labels[i] = keep[raw[i]];
 
-  return { slicks, flags, waterFraction: waterCount / n, lowWindFraction, db, labels };
+  return { slicks, flags, waterFraction: waterCount / n, lowWindFraction, darkFraction, db, labels };
 }
 
 const round = (v: number, d: number) => Math.round(v * 10 ** d) / 10 ** d;
