@@ -323,6 +323,7 @@ export function detectOpticalChange(before: OpticalImage, after: OpticalImage, o
   }
 
   const regions: ChangeRegion[] = [];
+  const keep = new Int32Array(count + 1);
   for (let l = 1; l <= count; l++) {
     const px = xs[l].length;
     if (!px) continue;
@@ -333,8 +334,10 @@ export function detectOpticalChange(before: OpticalImage, after: OpticalImage, o
     cx /= px; cy /= px;
     const centroid = { lat: bbox[3] - (cy + 0.5) * degY, lon: bbox[0] + (cx + 0.5) * degX };
     const b = bearingDeg(opts.point.lat, opts.point.lon, centroid.lat, centroid.lon);
+    const id = regions.length + 1;
+    keep[l] = id;
     regions.push({
-      id: regions.length + 1,
+      id,
       areaKm2: round(areaKm2, 4),
       pixels: px,
       centroid: { lat: round(centroid.lat, 6), lon: round(centroid.lon, 6) },
@@ -345,6 +348,9 @@ export function detectOpticalChange(before: OpticalImage, after: OpticalImage, o
       meanDndvi: round(sumDNdvi[l] / px, 3),
     });
   }
+  // Remap pixel labels so labels[i] equals the region id (labels of dropped
+  // tiny components are cleared).
+  for (let i = 0; i < n; i++) if (labels[i]) labels[i] = keep[labels[i]];
 
   return { dNbr, dNdvi, mask, labels, regions };
 }
