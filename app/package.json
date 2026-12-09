@@ -18,7 +18,8 @@
     "test": "vitest run",
     "check:rounding": "tsx scripts/check-rounding.ts",
     "check:login": "node scripts/check-login.mjs",
-    "check:pwa": "node scripts/check-pwa.mjs"
+    "check:pwa": "node scripts/check-pwa.mjs",
+    "sat:detect": "tsx scripts/sat-detect.ts"
   },
   "dependencies": {
     "@types/pg": "^8.23.1",
