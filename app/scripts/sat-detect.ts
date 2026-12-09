@@ -1,7 +1,7 @@
 /**
  * Sentinel-1 oil-slick candidates around a reported spill point.
  *
- *   npm run sat:detect -- --lat 4.528 --lon 6.958 --date 2022-10-03 --days 60 --radius-km 5
+ *   npm run sat:detect -- --lat 4.528 --lon 6.958 --date 2022-10-03 --days 60 --radius-km 5 [--min-area 0.05]
  *
  * Searches from date-1 to date+days, fetches each pass (VV sigma0), runs the
  * detector and writes scripts/out/<date>-<lat>-<lon>[-orbit]/.
@@ -12,7 +12,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { SatelliteApiError, SatelliteConfigError } from "../lib/engine/satellite/auth";
 import { groupPasses, searchScenes } from "../lib/engine/satellite/catalog";
-import { detectSlicks } from "../lib/engine/satellite/detect";
+import { MIN_AREA_KM2, detectSlicks } from "../lib/engine/satellite/detect";
 import { fetchVV, gridFor } from "../lib/engine/satellite/fetch";
 import { bboxAround } from "../lib/engine/satellite/geo";
 import { outDir, writeSceneReport } from "../lib/engine/satellite/report";
@@ -30,6 +30,7 @@ const { values } = parseArgs({
   options: {
     lat: { type: "string" }, lon: { type: "string" }, date: { type: "string" },
     days: { type: "string", default: "7" }, "radius-km": { type: "string", default: "10" },
+    "min-area": { type: "string", default: String(MIN_AREA_KM2) },
     out: { type: "string" },
   },
 });
@@ -40,6 +41,8 @@ if (!Number.isFinite(lon) || lon < -180 || lon > 180) fail("--lon is required (d
 if (!values.date || !/^\d{4}-\d{2}-\d{2}$/.test(values.date)) fail("--date is required (YYYY-MM-DD)", 2);
 if (!(days >= 0)) fail("--days must be a number >= 0", 2);
 if (!(radiusKm > 0)) fail("--radius-km must be > 0", 2);
+const minAreaKm2 = Number(values["min-area"]);
+if (!(minAreaKm2 > 0)) fail("--min-area must be > 0 (km²)", 2);
 
 const day = (offset: number) => {
   const d = new Date(`${values.date}T00:00:00Z`);
@@ -53,7 +56,7 @@ const point = { lat, lon };
 
 async function main() {
   const grid = gridFor(bbox);
-  console.log(`Point ${lat}, ${lon}  radius ${radiusKm} km  ${from} → ${to}  grid ${grid.width}x${grid.height} @ ${grid.resolutionM.toFixed(1)} m`);
+  console.log(`Point ${lat}, ${lon}  radius ${radiusKm} km  min-area ${minAreaKm2} km²  ${from} → ${to}  grid ${grid.width}x${grid.height} @ ${grid.resolutionM.toFixed(1)} m`);
   const scenes = await searchScenes(bbox, from, to);
   if (!scenes.length) fail(`no Sentinel-1 GRD scenes found for this area between ${from} and ${to}`, 3);
   const passes = groupPasses(scenes);
@@ -65,8 +68,9 @@ async function main() {
     process.stdout.write(`  ${scene.date} ${scene.orbitDirection.toLowerCase()} … `);
     try {
       const raster = await fetchVV(scene, bbox);
-      const det = detectSlicks(raster);
-      const dir = outDir(baseOut, scene.date, point, scene.orbitDirection);
+      const det = detectSlicks(raster, { minAreaKm2 });
+      const dir = outDir(baseOut, scene.date, point, scene.orbitDirection) +
+        (minAreaKm2 !== MIN_AREA_KM2 ? `-min${minAreaKm2}` : "");
       const summary = writeSceneReport(dir, scene, raster, det, point);
       dirs.push(dir);
       const s = summary.slicks;
