@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  close, confidenceOf, MIN_DB, detectSlicks, elongationOf, label, medianFilter, open, toDb,
+  close, compass, confidenceOf, fillHoles, hysteresis, MIN_DB, waterBackground, detectSlicks, elongationOf, label, medianFilter, open, toDb,
   type Grid,
 } from "../../lib/engine/satellite/detect";
 
@@ -78,6 +78,36 @@ describe("building blocks", () => {
   });
 });
 
+describe("segmentation helpers", () => {
+  it("background median ignores a large dark slick", () => {
+    const g = scene({ slickDb: -30 });
+    const db = toDb(g.data);
+    const water = new Uint8Array(db.length).fill(1);
+    const bg = waterBackground(db, water, W, H, 201, 4);
+    expect(bg[150 * W + 150]).toBeGreaterThan(-19.5); // sea is -18 (+ speckle bias)
+    expect(bg[150 * W + 150]).toBeLessThan(-16.5);
+  });
+
+  it("hysteresis grows only from seeds", () => {
+    const grow = new Uint8Array([1, 1, 1, 0, 1, 1]);
+    const seed = new Uint8Array([1, 0, 0, 0, 0, 0]);
+    expect([...hysteresis(seed, grow, 6, 1)]).toEqual([1, 1, 1, 0, 0, 0]);
+  });
+
+  it("fills enclosed holes but not open bays", () => {
+    // 5x5 ring with a hole in the middle; image border region stays empty
+    const L = new Int32Array(49);
+    for (let y = 1; y <= 5; y++) for (let x = 1; x <= 5; x++) if (y === 1 || y === 5 || x === 1 || x === 5) L[y * 7 + x] = 1;
+    const f = fillHoles(L, 7, 7);
+    expect(f[3 * 7 + 3]).toBe(1);
+    expect(f[0]).toBe(0);
+  });
+
+  it("compass names", () => {
+    expect([0, 44, 46, 90, 180, 225, 315, 359].map(compass)).toEqual(["N", "NE", "NE", "E", "S", "SW", "NW", "N"]);
+  });
+});
+
 describe("detectSlicks on a synthetic scene", () => {
   it("finds the fake dark slick with sensible stats", () => {
     const d = detectSlicks(scene());
@@ -125,11 +155,12 @@ describe("detectSlicks on a synthetic scene", () => {
   });
 
   it("merges fragments within 50 m into one slick", () => {
-    // Cut the slick into three pieces with 50 m (5 px) gaps of clean sea:
-    // too wide for the 3x3 close, within MERGE_GAP_M (50 m).
+    // Cut the slick into three pieces with 70 m (7 px) gaps of clean sea. The
+    // median filter and hysteresis eat ~1 px of each gap edge, leaving ~50 m:
+    // too wide for the radius-2 smoothing close alone, within MERGE_GAP_M.
     const g = scene({ seed: 3 });
     const sea = scene({ slick: false, seed: 3 });
-    for (const gx of [128, 172]) for (let y = 0; y < H; y++) for (let x = gx; x < gx + 5; x++) g.data[y * W + x] = sea.data[y * W + x];
+    for (const gx of [128, 172]) for (let y = 0; y < H; y++) for (let x = gx; x < gx + 7; x++) g.data[y * W + x] = sea.data[y * W + x];
     // small minimum area so the end pieces are counted, not dropped
     expect(detectSlicks(g, { mergeGapM: 0, minAreaKm2: 0.005 }).slicks.length).toBe(3);
     const merged = detectSlicks(g, { minAreaKm2: 0.005 });
@@ -143,6 +174,38 @@ describe("detectSlicks on a synthetic scene", () => {
     const sea = scene({ slick: false, seed: 4 });
     for (let y = 0; y < H; y++) for (let x = 140; x < 160; x++) g.data[y * W + x] = sea.data[y * W + x]; // 200 m gap
     expect(detectSlicks(g, { minAreaKm2: 0.02 }).slicks).toHaveLength(2);
+  });
+
+  it("fills a slick solidly when its interior is lighter than its rim", () => {
+    // A big slick (well over the old 51 px window) whose core is only 2 dB
+    // darker than the sea: hysteresis grows from the dark rim into it, and
+    // hole filling closes anything left.
+    const g = scene({ slick: false, seed: 5 });
+    const r = rng(99);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const e = ((x - 150) / 110) ** 2 + ((y - 150) / 45) ** 2;
+      if (e > 1) continue;
+      const dbv = e > 0.75 ? -26 : -20; // dark rim, faint core
+      g.data[y * W + x] = 10 ** (dbv / 10) * (0.6 + 0.8 * r());
+    }
+    const d = detectSlicks(g);
+    expect(d.slicks).toHaveLength(1);
+    let inside = 0, hit = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (((x - 150) / 105) ** 2 + ((y - 150) / 40) ** 2 > 1) continue;
+      inside++; if (d.labels[y * W + x]) hit++;
+    }
+    expect(hit / inside).toBeGreaterThan(0.97);
+  });
+
+  it("reports orientation, length and width of the slick", () => {
+    const s = detectSlicks(scene()).slicks[0];
+    // ellipse is 800 m E–W by 160 m N–S
+    expect(Math.abs(s.orientationDeg - 90)).toBeLessThan(5);
+    expect(s.lengthKm).toBeGreaterThan(0.7);
+    expect(s.lengthKm).toBeLessThan(0.9);
+    expect(s.widthKm).toBeGreaterThan(0.12);
+    expect(s.widthKm).toBeLessThan(0.22);
   });
 
   it("flags low wind but still reports candidates, capped and marked", () => {
