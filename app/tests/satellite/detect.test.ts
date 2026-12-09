@@ -127,6 +127,11 @@ describe("segmentation helpers", () => {
     expect(n).toEqual([3, 3, 3, 1, 3]);
   });
 
+  it("does not link slicks with a rank score below 1.0", () => {
+    const at = (scene: string, lat: number, score: number) => ({ scene, centroid: { lat, lon: 6 }, score });
+    expect(seenInScenes([at("a", 3, 2), at("b", 3.01, 0.5), at("c", 3.02, 1.5)])).toEqual([2, 1, 2]);
+  });
+
   it("compass names", () => {
     expect([0, 44, 46, 90, 180, 225, 315, 359].map(compass)).toEqual(["N", "NE", "NE", "E", "S", "SW", "NW", "N"]);
   });
@@ -181,14 +186,12 @@ describe("detectSlicks on a synthetic scene", () => {
   });
 
   it("merges fragments within 50 m into one slick", () => {
-    // Cut the slick into three pieces with 70 m (7 px) gaps of clean sea. The
-    // median filter and hysteresis eat ~1 px of each gap edge, leaving ~50 m:
-    // within MERGE_GAP_M. Smoothing is set to radius 1 here so the test
-    // isolates merging (at 10 m pixels the default radius-3 close bridges
-    // ~60 m gaps by itself).
+    // Cut the slick into three pieces with 50 m (5 px) gaps of clean sea,
+    // within MERGE_GAP_M. Smoothing is set to radius 1 so the test isolates
+    // merging from the smoothing close.
     const g = scene({ seed: 3 });
     const sea = scene({ slick: false, seed: 3 });
-    for (const gx of [128, 172]) for (let y = 0; y < H; y++) for (let x = gx; x < gx + 7; x++) g.data[y * W + x] = sea.data[y * W + x];
+    for (const gx of [128, 172]) for (let y = 0; y < H; y++) for (let x = gx; x < gx + 5; x++) g.data[y * W + x] = sea.data[y * W + x];
     // small minimum area so the end pieces are counted, not dropped
     expect(detectSlicks(g, { mergeGapM: 0, minAreaKm2: 0.005, smoothCloseRadius: 1 }).slicks.length).toBe(3);
     const merged = detectSlicks(g, { minAreaKm2: 0.005, smoothCloseRadius: 1 });

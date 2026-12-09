@@ -21,7 +21,7 @@ export const WATER_MAX_DB = -15;
 /** Hysteresis: seed pixels at least this many dB below the background... */
 export const DARK_CONTRAST_DB = 3;
 /** ...and grow from seeds into connected pixels at least this many dB below. */
-export const GROW_CONTRAST_DB = 1.5;
+export const GROW_CONTRAST_DB = 2.0;
 /** Background = median dB of water pixels in this window (pixels, odd). Large,
  * so a big slick doesn't drag its own background down. */
 export const BG_WINDOW = 201;
@@ -29,9 +29,9 @@ export const BG_WINDOW = 201;
  * bilinearly upsampled (speed). */
 export const BG_DOWNSAMPLE = 4;
 /** Radius (pixels) of the closing applied after filling holes in each slick. */
-export const SMOOTH_CLOSE_RADIUS = 3;
+export const SMOOTH_CLOSE_RADIUS = 2;
 /** A seed region (8-connected seed pixels) needs at least this many pixels to grow. */
-export const MIN_SEED_PIXELS = 10;
+export const MIN_SEED_PIXELS = 30;
 /** Hysteresis growth stops this far (metres) from the seed pixel it started from. */
 export const MAX_GROW_M = 3000;
 /** Ignore pixels this close to land (metres), e.g. mangrove edges. */
