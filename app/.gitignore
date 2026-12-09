@@ -47,3 +47,4 @@ data/
 !/desktop/postgres/README.md
 !/desktop/postgres/.gitkeep
 .data/
+/scripts/out/
