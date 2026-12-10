@@ -9,7 +9,7 @@ export function OfflineCard({ message }: { message?: string }) {
         {message ?? "Could not reach the Feasibility3D engine."}
       </p>
       <p className="mt-2 font-mono text-xs text-muted">
-        Start the engine: uvicorn engine.main:app --port 8000
+        Run npm run demo
       </p>
     </div>
   );
