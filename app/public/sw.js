@@ -9,12 +9,12 @@
  *   a network error. Evidence uploads are queued by the app (IndexedDB) and
  *   sent on reconnect; see app/lib/offlineQueue.ts.
  */
-const VERSION = "v1";
+const VERSION = "v2"; // v2: new brand icons
 const SHELL = `f3d-shell-${VERSION}`;
 const ASSETS = `f3d-assets-${VERSION}`;
 const API = "f3d-api"; // unversioned: survives app updates; cleared on logout
 const SHELL_URLS = ["/", "/spills", "/evidence", "/reports", "/compliance", "/help", "/settings", "/login",
-  "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
+  "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/brand/mark.svg", "/brand/wordmark.svg"];
 // Engine reads worth keeping for offline viewing.
 const API_CACHEABLE = /^\/api\/(health|me|scenario|readings|verify|notifications|pipelines|spills)(\/|$|\?)/;
 
@@ -98,7 +98,7 @@ self.addEventListener("fetch", (event) => {
 
   if (req.method !== "GET") return;
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/")) {
     event.respondWith(cacheFirst(req));
     return;
   }

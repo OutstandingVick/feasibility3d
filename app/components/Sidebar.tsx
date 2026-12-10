@@ -128,20 +128,24 @@ export function Sidebar() {
             <Link
               href="/"
               aria-label="Feasibility3D home"
-              className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-green text-lg font-semibold text-white"
+              className="flex h-10 w-10 items-center justify-center"
             >
-              d
+              {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand mark */}
+              <img src="/brand/mark.svg" alt="" className="h-10 w-10" />
             </Link>
           ) : (
             <div className="pr-8">
               <Link
                 href="/"
                 aria-label="Feasibility3D home"
-                className="text-[26px] font-semibold tracking-tight text-green"
+                className="flex items-center gap-2"
               >
-                feasibility3d
+                {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand assets */}
+                <img src="/brand/mark.svg" alt="" className="h-11 w-11 shrink-0" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/brand/wordmark.svg" alt="Feasibility3D" className="h-[18px] w-auto" />
               </Link>
-              <div className="mt-0.5 text-xs text-faint">Spill intelligence</div>
+              <div className="mt-0.5 pl-[52px] text-xs text-faint">Spill intelligence</div>
             </div>
           )}
           {!isMobile && (
