@@ -17,16 +17,8 @@ import "leaflet/dist/leaflet.css";
 import { Crosshair, Route } from "lucide-react";
 import { toLatLng } from "@/lib/format";
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
+import { tileUrl, ATTRIBUTION } from "@/lib/tiles";
 import type { LonLat } from "@/lib/types";
-
-// Keyless Esri World Dark Gray basemap (no API key required).
-// Swap these two constants to change the basemap.
-const BASE_TILES =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-const LABEL_TILES =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
-const TILE_ATTRIBUTION =
-  "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors";
 
 function FitBounds({ points }: { points: [number, number][] }) {
   const map = useMap();
@@ -109,8 +101,7 @@ export function SpillMap({
           style={{ height, width: "100%" }}
           className="z-0"
         >
-        <TileLayer attribution={TILE_ATTRIBUTION} url={BASE_TILES} />
-        <TileLayer url={LABEL_TILES} />
+        <TileLayer attribution={ATTRIBUTION.street} url={tileUrl("street")} />
         <MapRefCapture onMap={setMap} />
         <FitBounds points={initialBounds} />
 

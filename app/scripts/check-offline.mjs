@@ -1,0 +1,70 @@
+/**
+ * Offline smoke test: loads the demo, walks the spill flow, and reports any
+ * external network request (everything must come from localhost), console
+ * errors, or missing satellite panel.
+ *
+ *   node scripts/check-offline.mjs      # against http://localhost:4000
+ *   FEASIBILITY3D_URL=http://localhost:4000 node scripts/check-offline.mjs
+ */
+import { chromium } from "playwright";
+
+const BASE = process.env.FEASIBILITY3D_URL ?? "http://localhost:4000";
+const isLocal = (u) => u.hostname === "localhost" || u.hostname === "127.0.0.1";
+
+const external = new Set();
+const consoleErrors = [];
+const broken = [];
+
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.on("request", (req) => {
+    const u = new URL(req.url());
+    if (!isLocal(u)) external.add(req.url());
+  });
+  page.on("console", (m) => {
+    if (m.type() === "error") consoleErrors.push(m.text());
+  });
+  page.on("pageerror", (e) => consoleErrors.push(String(e)));
+
+  // Home ("alarm"): map + tiles load.
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await page.waitForSelector(".leaflet-container", { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  const tileUrls = await page.evaluate(() =>
+    [...document.querySelectorAll("img.leaflet-tile")].map((i) => i.getAttribute("src")),
+  );
+  const tileTotal = tileUrls.length;
+  const tileLocal = tileUrls.every((u) => u && u.includes("/tiles/"));
+  if (!tileLocal) broken.push(`map basemap tiles not all local (${tileTotal})`);
+
+  // Spill detail: click through each tab, then satellite panel.
+  await page.goto(`${BASE}/spills/SPL-0001`, { waitUntil: "networkidle" });
+  await page.getByText("SPL-0001", { exact: false }).first().waitFor({ timeout: 15000 });
+  for (const tab of [
+    "Overview", "Quantification", "Impact", "Integrity",
+    "Regulatory forms", "Evidence", "Audit log", "Satellite",
+  ]) {
+    await page.getByRole("button", { name: tab, exact: true }).click().catch(() => {});
+    await page.waitForTimeout(250);
+  }
+  await page.getByRole("button", { name: "Satellite", exact: true }).click();
+  const satImg = page.locator("img[alt*='Sentinel-2']");
+  const satVisible = await satImg.count().then((n) => n > 0);
+  if (!satVisible) broken.push("satellite panel image not rendered");
+  else {
+    const ok = await satImg.first().evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
+    if (!ok) broken.push(`satellite image failed to load (src ${await satImg.first().getAttribute("src")})`);
+  }
+
+  console.log("map tiles:", `${tileTotal}`, tileLocal ? "(all local)" : "(NOT local)");
+  console.log("external requests:", external.size ? [...external] : "none");
+  console.log("console/page errors:", consoleErrors.length ? consoleErrors : "none");
+  console.log("broken:", broken.length ? broken : "none");
+  await browser.close();
+  process.exit(external.size || consoleErrors.length || broken.length ? 1 : 0);
+} catch (e) {
+  console.error("smoke test error:", e);
+  await browser.close();
+  process.exit(1);
+}

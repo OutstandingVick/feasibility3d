@@ -20,19 +20,12 @@ import {
 } from "lucide-react";
 import { formatBbl, formatKm, formatNumber, roundHalfUp, toLatLng } from "@/lib/format";
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
+import { tileUrl, ATTRIBUTION } from "@/lib/tiles";
 import type { AnalyzeResponse, ScenarioResponse } from "@/lib/types";
-
-// Keyless Esri basemaps (no API key required).
-const SATELLITE_TILES =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-const DARK_TILES =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-const SATELLITE_ATTRIBUTION = "Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics";
-const DARK_ATTRIBUTION = "Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors";
 
 const ROUTE_COLOR = "#ffffff";
 const RING = "#111111";
-type Basemap = "satellite" | "dark";
+type Basemap = "satellite" | "street";
 
 interface LayerState {
   pipeline: boolean;
@@ -145,8 +138,8 @@ function MapLayers({
   return (
     <>
       <TileLayer
-        url={basemap === "dark" ? DARK_TILES : SATELLITE_TILES}
-        attribution={basemap === "dark" ? DARK_ATTRIBUTION : SATELLITE_ATTRIBUTION}
+        url={tileUrl(basemap)}
+        attribution={ATTRIBUTION[basemap]}
         className="map-tiles"
       />
       <AutoFit bounds={fitBounds} />
@@ -365,7 +358,7 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
         <button
           type="button"
           aria-label="Toggle basemap"
-          onClick={() => setBasemap((b) => (b === "satellite" ? "dark" : "satellite"))}
+          onClick={() => setBasemap((b) => (b === "satellite" ? "street" : "satellite"))}
           className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-text shadow-md transition-colors hover:bg-surface2"
         >
           <Layers className="h-[18px] w-[18px]" />

@@ -7,6 +7,7 @@ import { ExpandButton } from "@/components/ExpandButton";
 import { ExpandModal } from "@/components/ExpandModal";
 import { evidenceUrl, verify } from "@/lib/api";
 import { formatCoord, formatKm, roundHalfUp, toLatLng } from "@/lib/format";
+import { tilePath } from "@/lib/tiles";
 import { useOutsideClose } from "@/lib/useOutsideClose";
 import type { AnalyzeResponse, EvidenceRecord, LonLat, ScenarioResponse } from "@/lib/types";
 
@@ -30,7 +31,7 @@ function tilePosition(lon: number, lat: number) {
 
 function satelliteTileUrl(lon: number, lat: number): string {
   const { tx, ty } = tilePosition(lon, lat);
-  return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${TILE_ZOOM}/${ty}/${tx}`;
+  return tilePath("satellite", TILE_ZOOM, tx, ty);
 }
 
 export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSnapshotProps) {

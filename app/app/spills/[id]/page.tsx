@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Image from "next/image";
 import { Copy, Check, ChevronRight, Clock, Download, ExternalLink, Loader2, Upload, X } from "lucide-react";
 import { useParams, useSearchParams } from "next/navigation";
 import { useAnalysis } from "@/components/AnalysisProvider";
@@ -47,6 +48,7 @@ const TAB_ITEMS = [
   "Regulatory forms",
   "Evidence",
   "Audit log",
+  "Satellite",
 ];
 
 const STATUS: Record<SpillStatus, { label: string; tone: PulseTone }> = {
@@ -72,6 +74,7 @@ const TAB_ALIASES: Record<string, string> = {
   integrity: "Integrity",
   forms: "Regulatory forms",
   evidence: "Evidence",
+  satellite: "Satellite",
 };
 
 export default function SpillDetailPage() {
@@ -287,6 +290,7 @@ export default function SpillDetailPage() {
           <EvidenceUploadTab spillId={spill.id} evidence={spill.evidence} />
         )}
         {tab === "Audit log" && <AuditLogTab audit={spill.audit} />}
+        {tab === "Satellite" && <SatelliteTab />}
       </div>
 
       {reportKind && (
@@ -786,6 +790,28 @@ function EvidenceTab({ analysis }: { analysis: AnalyzeResponse }) {
     </div>
   );
 }
+function SatelliteTab() {
+  return (
+    <div className="rounded-xl border border-border bg-surface">
+      <div className="border-b border-border px-5 py-3">
+        <h3 className="text-sm font-medium text-text">Satellite evidence</h3>
+      </div>
+      <div className="p-5">
+        <Image
+          src="/demo/akaso-slide.png"
+          width={1320}
+          height={748}
+          alt="Sentinel-2 before/after change detection for the Akaso Well 4 spill"
+          className="h-auto w-full rounded-lg border border-border"
+        />
+        <p className="mt-3 text-sm text-muted">
+          Akaso Well 4 · NOSDRA-confirmed spill, Oct–Dec 2022 · Sentinel-2
+        </p>
+      </div>
+    </div>
+  );
+}
+
 const ACTION_LABELS: Record<string, string> = {
   spill_recorded: "Spill recorded",
   analysis_rerun_identical: "Analysis re-run (identical)",

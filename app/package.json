@@ -12,6 +12,8 @@
     "desktop:dev": "npm run desktop:build && electron electron/main.cjs",
     "desktop:package": "npm run desktop:build && electron-builder",
     "start": "next start",
+    "demo:seed": "tsx scripts/seed-demo.ts",
+    "demo": "npm run demo:seed && NEXT_PUBLIC_OFFLINE=1 npm run build && NEXT_PUBLIC_OFFLINE=1 npm start -- -p 4000",
     "lint": "eslint",
     "check:layout": "node scripts/check-layout.mjs",
     "check:controls": "node scripts/check-controls.mjs",
