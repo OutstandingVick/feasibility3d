@@ -134,18 +134,18 @@ export function Sidebar() {
               <img src="/brand/mark.svg" alt="" className="h-10 w-10" />
             </Link>
           ) : (
-            <div className="pr-8">
+            <div className="pr-3">
               <Link
                 href="/"
                 aria-label="Feasibility3D home"
                 className="flex items-center gap-2"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand assets */}
-                <img src="/brand/mark.svg" alt="" className="h-11 w-11 shrink-0" />
+                <img src="/brand/mark.svg" alt="" className="h-8 w-8 shrink-0" />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src="/brand/wordmark.svg" alt="Feasibility3D" className="h-[18px] w-auto" />
+                <img src="/brand/wordmark.svg" alt="Feasibility3D" className="h-4 w-auto" />
               </Link>
-              <div className="mt-0.5 pl-[52px] text-xs text-faint">Spill intelligence</div>
+              <div className="mt-0.5 pl-10 text-xs text-faint">Spill intelligence</div>
             </div>
           )}
           {!isMobile && (
