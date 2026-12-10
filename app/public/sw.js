@@ -9,14 +9,15 @@
  *   a network error. Evidence uploads are queued by the app (IndexedDB) and
  *   sent on reconnect; see app/lib/offlineQueue.ts.
  */
-const VERSION = "v1";
+const VERSION = "v3"; // v3: reachability via /api/health (drop stale cached pages)
 const SHELL = `f3d-shell-${VERSION}`;
 const ASSETS = `f3d-assets-${VERSION}`;
 const API = "f3d-api"; // unversioned: survives app updates; cleared on logout
 const SHELL_URLS = ["/", "/spills", "/evidence", "/reports", "/compliance", "/help", "/settings", "/login",
   "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png"];
-// Engine reads worth keeping for offline viewing.
-const API_CACHEABLE = /^\/api\/(health|me|scenario|readings|verify|notifications|pipelines|spills)(\/|$|\?)/;
+// Engine reads worth keeping for offline viewing. /api/health is deliberately
+// excluded so a reachability check is always live (never served from cache).
+const API_CACHEABLE = /^\/api\/(me|scenario|readings|verify|notifications|pipelines|spills)(\/|$|\?)/;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

@@ -62,23 +62,34 @@ export function PwaProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
-  // Online state + offline upload queue.
+  // Online state + offline upload queue. Reachability is a live /api/health
+  // probe (same origin), NOT navigator.onLine — loopback keeps /api/health
+  // answering even when Wi-Fi is off, but navigator.onLine is false then.
   useEffect(() => {
+    let cancelled = false;
     const refreshCount = () => listQueued().then((q) => setQueued(q.length)).catch(() => {});
-    const goOnline = () => {
-      setOnline(true);
-      flushQueue().catch(() => {});
+    const probe = async () => {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        if (cancelled) return;
+        const ok = res.ok;
+        setOnline(ok);
+        if (ok) flushQueue().catch(() => {});
+      } catch {
+        if (!cancelled) setOnline(false);
+      }
     };
-    const goOffline = () => setOnline(false);
-    queueMicrotask(() => setOnline(navigator.onLine));
+    probe();
     refreshCount();
-    if (navigator.onLine) flushQueue().catch(() => {});
-    window.addEventListener("online", goOnline);
-    window.addEventListener("offline", goOffline);
+    const interval = setInterval(probe, 10_000);
+    window.addEventListener("online", probe);
+    window.addEventListener("offline", probe);
     window.addEventListener(QUEUE_EVENT, refreshCount);
     return () => {
-      window.removeEventListener("online", goOnline);
-      window.removeEventListener("offline", goOffline);
+      cancelled = true;
+      clearInterval(interval);
+      window.removeEventListener("online", probe);
+      window.removeEventListener("offline", probe);
       window.removeEventListener(QUEUE_EVENT, refreshCount);
     };
   }, []);
