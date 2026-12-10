@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  detectOpticalChange, ndvi, nbr, sclValid, sclValidFraction,
+  detectOpticalChange, ndvi, nbr, sclValid, sclValidFraction, meanAotValid,
   type OpticalImage,
 } from "../../lib/engine/satellite/optical";
 import type { BBox } from "../../lib/engine/satellite/geo";
@@ -40,6 +40,13 @@ describe("optical indices", () => {
     expect(sclValidFraction(new Uint8Array([4, 4, 4, 4]))).toBe(1);
     expect(sclValidFraction(new Uint8Array([8, 9, 10, 3]))).toBe(0);
     expect(sclValidFraction(new Uint8Array([]))).toBe(0);
+  });
+
+  it("averages AOT over non-cloud pixels only", () => {
+    const scl = Uint8Array.from([4, 4, 9, 4]);
+    const aot = Float32Array.from([0.2, 0.4, 0.9, 0.6]);
+    expect(meanAotValid(scl, aot)).toBeCloseTo(0.4);
+    expect(Number.isNaN(meanAotValid(new Uint8Array([9, 8]), Float32Array.from([0.1, 0.2])))).toBe(true);
   });
 });
 

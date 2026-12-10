@@ -159,6 +159,65 @@ export async function fetchScl(
   return Uint8Array.from(band, (v) => Math.round(v));
 }
 
+/** L2A aerosol-optical-thickness band is stored as DN × 1000. */
+export const AOT_SCALE = 1000;
+
+const SCL_AOT_EVALSCRIPT = `//VERSION=3
+function setup() {
+  return { input: [{ bands: ["SCL", "AOT"], units: "DN" }], output: { bands: 2, sampleType: "FLOAT32" } };
+}
+function evaluatePixel(s) {
+  return [s.SCL, s.AOT];
+}`;
+
+/** Fetch SCL and AOT (aerosol optical thickness) over the AOI, for haze ranking. */
+export async function fetchSclAot(
+  scene: OpticalScene, bbox: BBox, fetchImpl: typeof fetch = fetch,
+): Promise<{ scl: Uint8Array; aot: Float32Array }> {
+  const token = await getToken(fetchImpl);
+  const { width, height } = gridFor(bbox);
+  const body = {
+    input: {
+      bounds: { bbox, properties: { crs: "http://www.opengis.net/def/crs/EPSG/0/4326" } },
+      data: [
+        {
+          type: S2_COLLECTION,
+          dataFilter: {
+            timeRange: { from: `${scene.date}T00:00:00Z`, to: `${scene.date}T23:59:59Z` },
+            maxCloudCoverage: 100,
+          },
+        },
+      ],
+    },
+    output: { width, height, responses: [{ identifier: "default", format: { type: "image/tiff" } }] },
+    evalscript: SCL_AOT_EVALSCRIPT,
+  };
+  const res = await fetchImpl(PROCESS_URL, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "image/tiff" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw new SatelliteApiError(`Process API failed for ${scene.date} (${res.status}): ${(await res.text()).slice(0, 300)}`, res.status);
+  }
+  const tiff = await fromArrayBuffer(await res.arrayBuffer());
+  const image = await tiff.getImage();
+  const [sclBand, aotBand] = (await image.readRasters()) as unknown as Float32Array[];
+  const aot = Float32Array.from(aotBand, (v) => v / AOT_SCALE);
+  return { scl: Uint8Array.from(sclBand, (v) => Math.round(v)), aot };
+}
+
+/** Mean AOT over non-cloud pixels (NaN when none). */
+export function meanAotValid(scl: Uint8Array, aot: Float32Array): number {
+  let sum = 0, n = 0;
+  for (let i = 0; i < scl.length; i++) {
+    if (SCL_CLOUD.has(scl[i])) continue;
+    sum += aot[i];
+    n++;
+  }
+  return n ? sum / n : NaN;
+}
+
 const EVALSCRIPT = `//VERSION=3
 function setup() {
   return {
