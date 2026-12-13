@@ -32,11 +32,11 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-bg p-6">
       <div className="w-full max-w-sm rounded-[24px] border border-border bg-container p-8 shadow-[0_20px_60px_rgba(0,0,0,0.06)]">
         <div className="mb-6 flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-green text-lg font-semibold text-white">
-            F
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand assets */}
+          <img src="/brand/mark.svg" alt="" className="h-14 w-14 shrink-0" />
           <div>
-            <div className="text-lg font-semibold text-text">Feasibility3D</div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/wordmark.svg" alt="Feasibility3D" className="mb-1 h-5 w-auto" />
             <div className="text-xs text-muted">Spill intelligence</div>
           </div>
         </div>
