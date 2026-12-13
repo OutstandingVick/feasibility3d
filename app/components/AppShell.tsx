@@ -42,7 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <AnalysisProvider>
       <div
         data-container
-        className="mx-auto my-6 min-h-[calc(100vh-3rem)] w-[min(calc(100%-48px),1600px)] rounded-[28px] border border-border bg-container p-6 shadow-[0_20px_60px_rgba(0,0,0,0.06)] lg:h-[calc(100dvh-48px)] lg:overflow-hidden"
+        className="mx-auto my-4 min-h-[calc(100vh-2rem)] w-[calc(100%-32px)] rounded-[28px] border border-border bg-container p-6 shadow-[0_20px_60px_rgba(0,0,0,0.06)] lg:h-[calc(100dvh-32px)] lg:overflow-hidden"
       >
         <div className="flex h-full gap-6">
           <Suspense fallback={null}>
