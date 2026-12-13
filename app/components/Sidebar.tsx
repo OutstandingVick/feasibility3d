@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { getSpills } from "@/lib/api";
 import { useAnalysis } from "@/components/AnalysisProvider";
+import { useSettings } from "@/lib/settings";
+import { ACTOR_LABEL, DEMO_MODE, USER_INITIALS, USER_NAME } from "@/lib/demoMode";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -26,9 +28,6 @@ const NAV = [
   { href: "/compliance", label: "Compliance", icon: ShieldCheck, exact: false },
 ];
 
-const USER_NAME = "Victor Ogbonna";
-const USER_HANDLE = "Regulator view";
-const USER_INITIALS = "VO";
 const STORAGE_KEY = "feasibility3d-sidebar-collapsed";
 const OPEN_DRAWER_EVENT = "feasibility3d:open-drawer";
 
@@ -57,6 +56,7 @@ function useMediaQuery(query: string): boolean {
 export function Sidebar() {
   const pathname = usePathname();
   const { runAnalysis, refreshing } = useAnalysis();
+  const settings = useSettings();
   const [spillCount, setSpillCount] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(readStoredCollapsed);
@@ -205,6 +205,7 @@ export function Sidebar() {
           })}
         </nav>
 
+        {!DEMO_MODE && (
         <button
           type="button"
           onClick={handleRunAnalysis}
@@ -217,6 +218,7 @@ export function Sidebar() {
           {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
           {!c && "Run analysis"}
         </button>
+        )}
 
         <div className="mt-auto">
           <Link
@@ -237,7 +239,7 @@ export function Sidebar() {
             {!c && (
               <div className="min-w-0">
                 <div className="truncate text-sm text-text">{USER_NAME}</div>
-                <div className="truncate text-xs text-faint">{USER_HANDLE}</div>
+                <div className="truncate text-xs text-faint">{ACTOR_LABEL[settings.actor]} view</div>
               </div>
             )}
           </div>

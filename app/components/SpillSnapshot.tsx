@@ -61,7 +61,6 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
   const body = (
     <>
       <div className="mt-3 -mx-5 flex items-center justify-center gap-3 overflow-hidden py-1">
-        <div className="h-24 w-24 shrink-0 rounded-[14px] bg-gradient-to-br from-surface2 to-primary/25 opacity-60" />
         <div className="relative h-[120px] w-[140px] shrink-0 overflow-hidden rounded-[14px]">
           {centerSrc ? (
             <img src={centerSrc} alt="Spill" className="h-full w-full object-cover" />
@@ -75,7 +74,6 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
             />
           )}
         </div>
-        <div className="h-24 w-24 shrink-0 rounded-[14px] bg-gradient-to-br from-surface2 to-primary/25 opacity-60" />
       </div>
 
       <div className="mt-3 text-[15px] font-medium text-text">

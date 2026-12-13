@@ -1,6 +1,7 @@
 "use client";
 
 import { MapContainer, Circle, CircleMarker, Marker, Polyline, Polygon, TileLayer, useMap } from "react-leaflet";
+import { DEMO_MODE } from "@/lib/demoMode";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import Link from "next/link";
@@ -396,9 +397,11 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
         <ToolbarButton active={layers.sensors} onClick={() => toggleLayer("sensors")} label="Sensors">
           <Gauge className="h-5 w-5" />
         </ToolbarButton>
-        <ToolbarButton active={false} onClick={handleRunAnalysis} label="Run analysis">
-          <Play className="h-5 w-5" />
-        </ToolbarButton>
+        {!DEMO_MODE && (
+          <ToolbarButton active={false} onClick={handleRunAnalysis} label="Run analysis">
+            <Play className="h-5 w-5" />
+          </ToolbarButton>
+        )}
       </div>
 
       {toast && (

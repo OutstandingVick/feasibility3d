@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { DEMO_MODE } from "@/lib/demoMode";
 import {
   getHealth,
   getScenario,
@@ -97,6 +98,7 @@ export function AnalysisProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const handleRunAnalysis = useCallback(async () => {
+    if (DEMO_MODE) return null; // presentation build: keep the single seeded spill
     setRefreshing(true);
     setError(null);
     try {

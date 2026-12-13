@@ -8,6 +8,7 @@ import { setSettings, useSettings } from "@/lib/settings";
 import { useSession } from "@/components/SessionProvider";
 import type { Actor } from "@/lib/types";
 import { useOutsideClose } from "@/lib/useOutsideClose";
+import { USER_INITIALS, USER_NAME } from "@/lib/demoMode";
 
 const ACTORS: { id: Actor; label: string; note: string }[] = [
   { id: "regulator", label: "Regulator", note: "Full access" },
@@ -22,7 +23,7 @@ export function AvatarMenu() {
   const [open, setOpen] = useState(false);
   const ref = useOutsideClose<HTMLDivElement>(useCallback(() => setOpen(false), []));
 
-  const displayName = user?.email ?? "Open access";
+  const displayName = user?.email ?? USER_NAME;
   const handle = authEnabled ? "Signed in" : "Authentication off";
 
   async function signOut() {
@@ -41,7 +42,7 @@ export function AvatarMenu() {
         onClick={() => setOpen((o) => !o)}
         className="flex h-10 w-10 items-center justify-center gap-1 rounded-full bg-green text-sm font-semibold text-white"
       >
-        {displayName.slice(0, 2).toUpperCase()}
+        {user?.email ? user.email.slice(0, 2).toUpperCase() : USER_INITIALS}
         <ChevronDown className="h-3.5 w-3.5 opacity-80" />
       </button>
 

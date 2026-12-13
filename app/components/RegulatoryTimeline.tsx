@@ -85,7 +85,7 @@ export function RegulatoryTimeline({ analysis, spillId, status }: RegulatoryTime
   const rows: Row[] = [
     { date: detected, title: "Leak detected", subtitle: `${spillId} · auto-recorded`, kind: "done", done: true, auditAction: "spill_recorded" },
     { date: addDays(detected, 1), title: "Form A due (24 h)", subtitle: "Notification to NOSDRA", kind: "draft" },
-    { date: shutIn, title: "Line shut in", subtitle: "After JIV · trunk line", kind: "done", done: true },
+    { date: shutIn, title: "Line shut in", subtitle: "After leak confirmed", kind: "done", done: true },
     { date: addDays(shutIn, 1), title: "JIV inspection", subtitle: "Joint inspection of the breach", kind: statusIndex >= 1 ? "done" : "upcoming", done: statusIndex >= 1, unlock: "Unlocks once the spill status is advanced to JIV." },
     { date: addDays(detected, 14), title: "Form B (2 weeks)", subtitle: "Spill response report", kind: "upcoming", unlock: "Unlocks 2 weeks after detection, once the response is documented." },
     { date: addDays(detected, 30), title: "Form C (clean-up)", subtitle: "Clean-up completion", kind: "upcoming", unlock: "Unlocks after clean-up is completed and verified." },

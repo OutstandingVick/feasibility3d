@@ -55,7 +55,7 @@ if (!pgReady) fail("Postgres did not become ready");
 log("seeding SPL-0001…");
 execSync("npm run demo:seed", { cwd: ROOT, stdio: "inherit" });
 log("building (offline)…");
-execSync("npm run build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, NEXT_PUBLIC_OFFLINE: "1" } });
+execSync("npm run build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, NEXT_PUBLIC_OFFLINE: "1", NEXT_PUBLIC_DEMO: "1" } });
 
 // 5. Free the port before starting.
 try {
@@ -73,7 +73,7 @@ const child = spawn(path.join(ROOT, "node_modules", ".bin", "next"), ["start", "
   cwd: ROOT,
   detached: true,
   stdio: ["ignore", logFd, logFd],
-  env: { ...process.env, NEXT_PUBLIC_OFFLINE: "1" },
+  env: { ...process.env, NEXT_PUBLIC_OFFLINE: "1", NEXT_PUBLIC_DEMO: "1" },
 });
 child.unref();
 
