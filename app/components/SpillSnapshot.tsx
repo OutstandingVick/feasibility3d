@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useAdminArea } from "@/lib/useAdminArea";
 import { Info } from "lucide-react";
 import Link from "next/link";
 import { ExpandButton } from "@/components/ExpandButton";
@@ -57,6 +58,7 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
       : null;
 
   const terrain = leak?.terrain === "water" ? "Water" : "Land";
+  const adminArea = useAdminArea(leak?.location_lonlat);
 
   const body = (
     <>
@@ -125,6 +127,7 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
           <div className="text-sm font-medium text-text">{spillId} · {REGION}</div>
           <dl className="mt-2 space-y-1.5 text-[13px]">
             <InfoRow label="Pipeline" value={`${scenario.pipeline.id} · ${scenario.pipeline.type === "trunk_line" ? "Trunk line" : "Flow line"}`} />
+            <InfoRow label="State / LGA" value={adminArea} />
             <InfoRow label="Terrain" value={terrain} />
             <InfoRow label="Coordinates" value={`${formatCoord(leak.location_lonlat[1])}, ${formatCoord(leak.location_lonlat[0])}`} />
             <InfoRow label="Location" value={`${formatKm(leak.location_m)} (±${leak.location_uncertainty_m} m)`} />

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAdminArea } from "@/lib/useAdminArea";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { Copy, Check, ChevronRight, Clock, Download, ExternalLink, Loader2, Upload, X } from "lucide-react";
@@ -371,6 +372,7 @@ function OverviewTab({
   scenario: ScenarioResponse | null;
 }) {
   const { leak, quantification } = analysis;
+  const adminArea = useAdminArea(leak?.location_lonlat);
   const lon = leak?.location_lonlat[0];
   const lat = leak?.location_lonlat[1];
   const [low, high] = quantification?.volume_range_m3 ?? [0, 0];
@@ -384,6 +386,7 @@ function OverviewTab({
       <div className="rounded-xl border border-border bg-surface p-5">
         <h3 className="mb-3 text-sm font-medium text-muted">Information</h3>
         <InfoRow label="Pipeline type" value={leak?.pipeline_type === "trunk_line" ? "Trunk line" : "Flow line"} />
+        <InfoRow label="State / LGA" value={adminArea} />
         <InfoRow label="Terrain" value={leak?.terrain === "water" ? "Water" : "Land"} />
         <InfoRow label="Location" value={leak ? formatKm(leak.location_m) : "—"} />
         <InfoRow label="Coordinates" value={lon !== undefined && lat !== undefined ? `${formatCoord(lon)}, ${formatCoord(lat)}` : "—"} />

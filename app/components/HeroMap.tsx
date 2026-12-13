@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { formatBbl, formatKm, formatNumber, roundHalfUp, toLatLng } from "@/lib/format";
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
+import { BoundaryLayers } from "@/components/BoundaryLayers";
+import { useOutsideClose } from "@/lib/useOutsideClose";
 import { tileUrl, ATTRIBUTION } from "@/lib/tiles";
 import type { AnalyzeResponse, ScenarioResponse } from "@/lib/types";
 
@@ -33,6 +35,8 @@ interface LayerState {
   leak: boolean;
   slick: boolean;
   sensors: boolean;
+  states: boolean;
+  lgas: boolean;
 }
 
 function AutoFit({ bounds }: { bounds: [number, number][] }) {
@@ -144,6 +148,7 @@ function MapLayers({
         className="map-tiles"
       />
       <AutoFit bounds={fitBounds} />
+      <BoundaryLayers states={layers.states} lgas={layers.lgas} />
 
       {layers.pipeline && routeLatLng.length > 1 && (
         <Polyline positions={routeLatLng} pathOptions={{ color: ROUTE_COLOR, weight: 3, opacity: 0.95 }} />
@@ -285,6 +290,8 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
     leak: true,
     slick: true,
     sensors: true,
+    states: true,
+    lgas: false,
   });
   const routeLatLng = scenario.pipeline.route_lonlat.map(toLatLng);
   const center = routeLatLng[0] ?? [4.8, 6.2];
@@ -356,14 +363,13 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
       </MapErrorBoundary>
 
       <div className="absolute right-4 top-4 z-20 flex flex-col gap-2">
-        <button
-          type="button"
-          aria-label="Toggle basemap"
-          onClick={() => setBasemap((b) => (b === "satellite" ? "street" : "satellite"))}
-          className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-text shadow-md transition-colors hover:bg-surface2"
-        >
-          <Layers className="h-[18px] w-[18px]" />
-        </button>
+        <LayersMenu
+          basemap={basemap}
+          onBasemap={setBasemap}
+          states={layers.states}
+          lgas={layers.lgas}
+          onToggle={toggleLayer}
+        />
         <button
           type="button"
           aria-label="Expand map"
@@ -435,6 +441,56 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
           >
             <X className="h-5 w-5" />
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+function LayersMenu({
+  basemap,
+  onBasemap,
+  states,
+  lgas,
+  onToggle,
+}: {
+  basemap: Basemap;
+  onBasemap: (b: Basemap) => void;
+  states: boolean;
+  lgas: boolean;
+  onToggle: (key: "states" | "lgas") => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useOutsideClose<HTMLDivElement>(useCallback(() => setOpen(false), []));
+  const row = "flex w-full items-center justify-between gap-3 rounded-[8px] px-2 py-1.5 text-left text-[13px] text-text hover:bg-surface2";
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-label="Map layers"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-text shadow-md transition-colors hover:bg-surface2"
+      >
+        <Layers className="h-[18px] w-[18px]" />
+      </button>
+      {open && (
+        <div className="absolute right-12 top-0 w-[190px] rounded-[12px] border border-border bg-surface p-1.5 shadow-lg">
+          <div className="px-2 pb-1 pt-1 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Basemap</div>
+          {(["satellite", "street"] as const).map((b) => (
+            <button key={b} type="button" role="menuitemradio" aria-checked={basemap === b} onClick={() => onBasemap(b)} className={row}>
+              {b === "satellite" ? "Satellite" : "Street"}
+              {basemap === b && <span aria-hidden>✓</span>}
+            </button>
+          ))}
+          <div className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Boundaries</div>
+          {([["states", "State borders", states], ["lgas", "LGA borders", lgas]] as const).map(([k, label, on]) => (
+            <button key={k} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => onToggle(k)} className={row}>
+              {label}
+              <span aria-hidden className={`h-4 w-7 rounded-full p-0.5 transition-colors ${on ? "bg-primary-dark" : "bg-surface3"}`}>
+                <span className={`block h-3 w-3 rounded-full bg-white transition-transform ${on ? "translate-x-3" : ""}`} />
+              </span>
+            </button>
+          ))}
         </div>
       )}
     </div>

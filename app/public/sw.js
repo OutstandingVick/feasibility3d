@@ -9,12 +9,13 @@
  *   a network error. Evidence uploads are queued by the app (IndexedDB) and
  *   sent on reconnect; see app/lib/offlineQueue.ts.
  */
-const VERSION = "v3"; // v3: reachability via /api/health (drop stale cached pages)
+const VERSION = "v4"; // v4: offline admin boundaries (/geo)
 const SHELL = `f3d-shell-${VERSION}`;
 const ASSETS = `f3d-assets-${VERSION}`;
 const API = "f3d-api"; // unversioned: survives app updates; cleared on logout
 const SHELL_URLS = ["/", "/spills", "/evidence", "/reports", "/compliance", "/help", "/settings", "/login",
-  "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/brand/mark.svg", "/brand/wordmark.svg"];
+  "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/brand/mark.svg", "/brand/wordmark.svg",
+  "/geo/nga-states.geojson", "/geo/nga-lgas.geojson"];
 // Engine reads worth keeping for offline viewing. /api/health is deliberately
 // excluded so a reachability check is always live (never served from cache).
 const API_CACHEABLE = /^\/api\/(me|scenario|readings|verify|notifications|pipelines|spills)(\/|$|\?)/;
@@ -99,7 +100,7 @@ self.addEventListener("fetch", (event) => {
 
   if (req.method !== "GET") return;
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/") || url.pathname.startsWith("/geo/")) {
     event.respondWith(cacheFirst(req));
     return;
   }
