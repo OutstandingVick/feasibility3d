@@ -291,7 +291,7 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
     slick: true,
     sensors: true,
     states: true,
-    lgas: false,
+    lgas: true,
   });
   const routeLatLng = scenario.pipeline.route_lonlat.map(toLatLng);
   const center = routeLatLng[0] ?? [4.8, 6.2];
