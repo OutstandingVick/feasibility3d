@@ -3,10 +3,11 @@
  *
  *   node scripts/download-tiles.mjs
  *
- * Fetches World_Imagery (satellite) and World_Street_Map (street) for the
- * Bayelsa/Rivers box (lat 4.2–5.3, lon 5.8–7.3) at zoom 8–15 into
- * public/tiles/{layer}/{z}/{x}/{y}.jpg. Skips tiles already present so it can
- * be resumed.
+ * Fetches World_Imagery (satellite) and World_Street_Map (street) into
+ * public/tiles/{layer}/{z}/{x}/{y}.jpg: the Bayelsa/Rivers box (lat 4.2–5.3,
+ * lon 5.8–7.3) at zoom 8–15, the wider Niger Delta at zoom 8–11 (for the
+ * all-spills view), and a small box around each demo spill outside the first
+ * box at zoom 8–15. Skips tiles already present so it can be resumed.
  */
 import { mkdirSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -15,9 +16,16 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(ROOT, "public", "tiles");
 
-const BBOX = { minLat: 4.2, maxLat: 5.3, minLon: 5.8, maxLon: 7.3 };
 const MIN_ZOOM = 8;
 const MAX_ZOOM = 15;
+const around = (lat, lon, d = 0.08) => ({ minLat: lat - d, maxLat: lat + d, minLon: lon - d, maxLon: lon + d });
+const AREAS = [
+  { ...{ minLat: 4.2, maxLat: 5.3, minLon: 5.8, maxLon: 7.3 }, zooms: [MIN_ZOOM, MAX_ZOOM] },
+  { minLat: 4.2, maxLat: 6.2, minLon: 5.0, maxLon: 7.3, zooms: [MIN_ZOOM, 11] },
+  { ...around(5.9202222, 5.5694278), zooms: [MIN_ZOOM, MAX_ZOOM] }, // SPL-0002, NOSDRA 480322
+  { ...around(5.4230556, 5.9025), zooms: [MIN_ZOOM, MAX_ZOOM] }, // SPL-0004, NOSDRA 478027
+  { ...around(5.2999944, 5.3683667, 0.15), zooms: [MIN_ZOOM, MAX_ZOOM] }, // SPL-0005, NOSDRA 466367
+];
 const LAYERS = { satellite: "World_Imagery", street: "World_Street_Map" };
 const CONCURRENCY = 10;
 
@@ -27,7 +35,7 @@ const latToY = (lat, z) => {
   return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * 2 ** z;
 };
 
-function tasksForZoom(z) {
+function tasksForZoom(z, BBOX) {
   const x0 = Math.floor(lonToX(BBOX.minLon, z));
   const x1 = Math.floor(lonToX(BBOX.maxLon, z));
   const y0 = Math.floor(latToY(BBOX.maxLat, z)); // north = smaller y
@@ -62,8 +70,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const tasks = [];
 for (const [layer, svc] of Object.entries(LAYERS)) {
-  for (let z = MIN_ZOOM; z <= MAX_ZOOM; z++) {
-    for (const [zz, x, y] of tasksForZoom(z)) {
+  const seen = new Set();
+  for (const area of AREAS) for (let z = area.zooms[0]; z <= area.zooms[1]; z++) {
+    for (const [zz, x, y] of tasksForZoom(z, area)) {
+      const key = `${zz}/${x}/${y}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
       tasks.push({
         url: `https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/${zz}/${y}/${x}`,
         out: path.join(OUT, layer, String(zz), String(x), `${y}.jpg`),

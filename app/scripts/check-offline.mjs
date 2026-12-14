@@ -22,8 +22,18 @@ try {
     const u = new URL(req.url());
     if (!isLocal(u)) external.add(req.url());
   });
+  // TILES_OPTIONAL=1 (CI): the basemap tiles are not in git, so a missing tile
+  // is not a failure there; any other 404 still is.
+  const tilesOptional = process.env.TILES_OPTIONAL === "1";
+  page.on("response", (r) => {
+    if (tilesOptional && r.status() === 404 && !new URL(r.url()).pathname.startsWith("/tiles/")) {
+      consoleErrors.push(`404 ${r.url()}`);
+    }
+  });
   page.on("console", (m) => {
-    if (m.type() === "error") consoleErrors.push(m.text());
+    if (m.type() !== "error") return;
+    if (tilesOptional && /Failed to load resource: .*404/.test(m.text())) return; // reported above unless a tile
+    consoleErrors.push(m.text());
   });
   page.on("pageerror", (e) => consoleErrors.push(String(e)));
 
@@ -55,6 +65,18 @@ try {
   else {
     const ok = await satImg.first().evaluate((el) => el.complete && el.naturalWidth > 0).catch(() => false);
     if (!ok) broken.push(`satellite image failed to load (src ${await satImg.first().getAttribute("src")})`);
+  }
+
+  // Every demo spill page renders (with its source badge) and its tabs open.
+  for (const id of ["SPL-0002", "SPL-0003", "SPL-0004", "SPL-0005"]) {
+    await page.goto(`${BASE}/spills/${id}`, { waitUntil: "networkidle" });
+    const badge = await page.locator("[data-source]").first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
+    if (!badge) broken.push(`${id}: no source badge`);
+    if (!(await page.locator("[data-nosdra-comparison]").count())) broken.push(`${id}: no NOSDRA comparison`);
+    for (const tab of ["Quantification", "Impact", "Integrity", "Overview"]) {
+      await page.getByRole("button", { name: tab, exact: true }).click().catch(() => {});
+      await page.waitForTimeout(200);
+    }
   }
 
   console.log("map tiles:", `${tileTotal}`, tileLocal ? "(all local)" : "(NOT local)");
