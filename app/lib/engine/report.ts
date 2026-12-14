@@ -47,7 +47,7 @@ function nowUtc(): string {
 }
 
 /** Response with report_hash and generated_at removed (the hashed payload). */
-function hashInput(response: AnalyzeResponse): Record<string, unknown> {
+export function hashInput(response: AnalyzeResponse): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(response)) {
     if (key === "report") {

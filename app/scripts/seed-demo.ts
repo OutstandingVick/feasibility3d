@@ -1,15 +1,14 @@
 /**
- * Seed the demo database: ensure the Postgres schema, then run the bundled
- * deterministic scenario-01 analysis and record it as SPL-0001 (idempotent on
- * report_hash, so re-running never duplicates the spill).
+ * Seed the demo database: ensure the schema, reset the demo tables, then
+ * record the demo spills — SPL-0001 (the bundled simulated test, unchanged)
+ * and SPL-0002…0005 from NOSDRA records (see lib/demo/spills.ts).
  *
  *   DATABASE_URL=... tsx scripts/seed-demo.ts
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { analyze } from "../lib/engine/report";
-import { readingsCsv, scenario } from "../lib/engine/load";
-import { ensureSchema, saveAnalysis, withClient } from "../lib/server/db";
+import { seedDemoSpills } from "../lib/demo/seed";
+import { ensureSchema, withClient } from "../lib/server/db";
 
 const envFile = path.join(path.resolve(import.meta.dirname, ".."), ".env.local");
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -25,9 +24,7 @@ async function resetDemoData() {
 async function main() {
   await ensureSchema();
   await resetDemoData();
-  const response = analyze(readingsCsv, scenario);
-  const spillId = await withClient((client) => saveAnalysis(client, response, "demo-regulator", { readingsCsv, scenario }));
-  console.log(spillId ? `seeded ${spillId}` : "no spill detected (unexpected for scenario-01)");
+  for (const line of await seedDemoSpills()) console.log(line);
 }
 
 main().catch((e) => {

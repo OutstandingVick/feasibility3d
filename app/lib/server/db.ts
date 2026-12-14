@@ -170,6 +170,11 @@ export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
     sql: "ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS seq BIGSERIAL; CREATE INDEX IF NOT EXISTS idx_field_entries_seq ON field_entries (spill_id, seq);",
   },
   { version: 5, name: "field entry corrections", sql: "ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS replaces TEXT;" },
+  {
+    version: 6,
+    name: "spill source and NOSDRA record",
+    sql: "ALTER TABLE spills ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'simulated'; ALTER TABLE spills ADD COLUMN IF NOT EXISTS nosdra_json TEXT;",
+  },
 ];
 
 const MIGRATION_LOCK_KEY = 9034790235;
@@ -404,7 +409,7 @@ export async function saveAnalysis(
 }
 
 const SPILL_COLUMNS =
-  "id, pipeline_id, status, detected_at, estimated_start, shut_in_at, location_m, location_lon, location_lat, volume_m3, volume_bbl, uncertainty_pct, input_hash, report_hash, created_at, updated_at";
+  "id, pipeline_id, status, detected_at, estimated_start, shut_in_at, location_m, location_lon, location_lat, volume_m3, volume_bbl, uncertainty_pct, input_hash, report_hash, created_at, updated_at, source, nosdra_json";
 
 export async function listSpills(client: PoolClient, pipelineId?: string | null): Promise<any[]> {
   let q = `SELECT ${SPILL_COLUMNS} FROM spills`;
@@ -418,7 +423,8 @@ export async function listSpills(client: PoolClient, pipelineId?: string | null)
   const out = [];
   for (const s of rows) {
     const c = await client.query("SELECT COUNT(*)::int AS n FROM evidence WHERE spill_id = $1", [s.id]);
-    out.push({ ...s, evidence_count: c.rows[0].n });
+    const { nosdra_json, ...rest } = s;
+    out.push({ ...rest, nosdra: nosdra_json ? JSON.parse(nosdra_json) : null, evidence_count: c.rows[0].n });
   }
   return out;
 }
@@ -428,7 +434,13 @@ export async function getSpill(client: PoolClient, spillId: string): Promise<any
   if (rows.length === 0) return null;
   const item = { ...rows[0] };
   item.analysis = item.analysis_json ? JSON.parse(item.analysis_json) : null;
+  item.nosdra = item.nosdra_json ? JSON.parse(item.nosdra_json) : null;
+  // The spill's own route (from its stored scenario), not the bundled demo one.
+  item.route_lonlat = item.scenario_json ? JSON.parse(item.scenario_json).pipeline?.route_lonlat ?? null : null;
   delete item.analysis_json;
+  delete item.nosdra_json;
+  delete item.readings_csv;
+  delete item.scenario_json;
   item.evidence = (await client.query("SELECT * FROM evidence WHERE spill_id = $1 ORDER BY id", [spillId])).rows;
   item.audit = (await client.query("SELECT * FROM audit_log WHERE spill_id = $1 ORDER BY id", [spillId])).rows;
   item.form_a = await formAStatus(client, spillId);
@@ -436,6 +448,20 @@ export async function getSpill(client: PoolClient, spillId: string): Promise<any
 }
 
 const STATUS_FLOW: Record<string, string> = { detected: "jiv", jiv: "cleanup", cleanup: "closed" };
+
+/** Mark where a spill's data came from (and its NOSDRA record, if any). */
+export async function setSpillSource(client: PoolClient, spillId: string, source: string, nosdra: unknown | null): Promise<void> {
+  await client.query("UPDATE spills SET source = $1, nosdra_json = $2 WHERE id = $3", [
+    source, nosdra ? JSON.stringify(nosdra) : null, spillId,
+  ]);
+}
+
+/** Set the headline volume for a spill quantified by field methods (no meter data). */
+export async function setSpillVolume(client: PoolClient, spillId: string, m3: number, uncertaintyPct: number | null): Promise<void> {
+  await client.query("UPDATE spills SET volume_m3 = $1, volume_bbl = $2, uncertainty_pct = $3 WHERE id = $4", [
+    Math.round(m3 * 10) / 10, Math.round(m3 * 6.28981), uncertaintyPct, spillId,
+  ]);
+}
 
 export async function setStatus(
   client: PoolClient,
