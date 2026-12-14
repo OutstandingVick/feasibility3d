@@ -141,7 +141,7 @@ function LeakRateChartBody({
                   width={barW}
                   height={Math.max(h, 1)}
                   rx={1.5}
-                  fill={b.leaking ? "#D7F26B" : "#D9D9D4"}
+                  fill={b.leaking ? "#BCCB92" : "#DEDAD2"}
                 />
               );
             })}
