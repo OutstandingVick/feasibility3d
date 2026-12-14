@@ -132,6 +132,8 @@ export interface NosdraInfo {
   cleanup_completed: string | null;
   terrain: string;
   cause: string;
+  /** The reported volume and the assumptions that reproduce it. */
+  calibration?: string;
   assumptions: string[];
 }
 

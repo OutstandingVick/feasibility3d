@@ -59,6 +59,17 @@ describe("demo spills", () => {
     expect(ids).toEqual(["480322", "475249", "478027", "466367"]);
   });
 
+  it("calibrated spills carry the assumptions that reproduce NOSDRA's volume", async () => {
+    for (const id of ["SPL-0002", "SPL-0003", "SPL-0004", "SPL-0005"]) {
+      const n = JSON.parse((await spill(id)).nosdra_json);
+      expect(n.calibration, id).toMatch(/⇒/);
+      expect(n.assumptions.length, id).toBeGreaterThan(1);
+    }
+    expect(JSON.parse((await spill("SPL-0004")).nosdra_json).calibration).toBe(
+      "704.5 bbl ⇒ 0.40 m penetration over 7,000 m² of fine sand/silt (40 L/m³)",
+    );
+  });
+
   it("every spill verifies; reconstructions re-run on their own readings", async () => {
     for (const id of ["SPL-0001", "SPL-0002", "SPL-0003", "SPL-0004", "SPL-0005"]) {
       const v = await verifySpill(client, id);

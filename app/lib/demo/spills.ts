@@ -15,7 +15,7 @@ import {
 export interface DemoSpill {
   expectedId: string;
   source: SpillSource;
-  nosdra: (NosdraRecord & { assumptions: string[] }) | null;
+  nosdra: (NosdraRecord & { calibration: string; assumptions: string[] }) | null;
   analysis: () => AnalyzeResponse;
   inputs: { readingsCsv: string; scenario: unknown } | null;
   /** Status to walk to (detected → jiv → cleanup → closed). */
@@ -46,6 +46,7 @@ export const DEMO_SPILLS: DemoSpill[] = [
     source: "nosdra",
     nosdra: {
       ...NOSDRA_480322,
+      calibration: "150 bbl ⇒ a 180 bbl/d net-oil drop (1,200 → 900 bbl/d gross at 40 % water cut) for 20 h",
       assumptions: [
         "No meter data on the flowline: quantified with the flowline rate-drop method.",
         "Assumed well test before the leak: 1,200 bbl/d gross at 40 % water cut (720 bbl/d net oil).",
@@ -77,6 +78,7 @@ export const DEMO_SPILLS: DemoSpill[] = [
     source: "reconstruction",
     nosdra: {
       ...NOSDRA_475249,
+      calibration: "88 bbl (14 m³) ⇒ a ≈6.5 mm equivalent hole on an assumed 10\" × 20 km line for 2 h",
       assumptions: [
         "Line modelled as 10\" (254 mm ID) × 20 km, 0.04 m³/s, 40 bar inlet; leak placed at KM 12 on a straight route through the NOSDRA point.",
         "Leak 05:00–07:00 UTC on 23 Aug, hole sized so the simulated volume is ≈ 14 m³ (88 bbl).",
@@ -95,6 +97,7 @@ export const DEMO_SPILLS: DemoSpill[] = [
     source: "nosdra",
     nosdra: {
       ...NOSDRA_478027,
+      calibration: "704.5 bbl ⇒ 0.40 m penetration over 7,000 m² of fine sand/silt (40 L/m³)",
       assumptions: [
         "No meter data at the wellhead: quantified with the land (soil retention) method.",
         "Assumed impacted area 7,000 m², penetration depth 0.40 m, fine sand / silt (40 L/m³ retention).",
@@ -118,6 +121,7 @@ export const DEMO_SPILLS: DemoSpill[] = [
     source: "reconstruction",
     nosdra: {
       ...NOSDRA_466367,
+      calibration: "2,466 bbl (392 m³) ⇒ a ≈18 mm equivalent hole at KM 18 on an assumed 24\" × 30 km line for 6 h",
       assumptions: [
         "Line modelled as 24\" (584 mm ID) × 30 km, 0.35 m³/s, 60 bar inlet; leak at KM 18 on a straight route through the NOSDRA point.",
         "Leak 03:00–09:00 UTC on 21 Apr, hole sized so the simulated volume is ≈ 392 m³.",

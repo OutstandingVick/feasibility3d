@@ -109,23 +109,33 @@ export class Report {
       .replace(/\u2013/g, "-")
       .replace(/\u2026/g, "...")
       .replace(/\u2248/g, "~")
+      .replace(/\u21d2/g, "=>")
       .replace(/[^\x00-\xFF]/g, "?");
-    this.ensureSpace(size + 4);
-    this.page.drawText(safe, {
-      x: M,
-      y: this.y,
-      size,
-      font:
-        font === "bold"
-          ? this.fonts.bold
-          : font === "serif"
-            ? [...safe].every((ch) => this.serifGlyphs.has(ch.codePointAt(0)!))
-              ? this.fonts.serif
-              : this.fonts.serifFallback
-            : this.fonts.normal,
-      color,
-    });
-    this.y -= size + 4;
+    const f =
+      font === "bold"
+        ? this.fonts.bold
+        : font === "serif"
+          ? [...safe].every((ch) => this.serifGlyphs.has(ch.codePointAt(0)!))
+            ? this.fonts.serif
+            : this.fonts.serifFallback
+          : this.fonts.normal;
+    // Wrap at the page width so long lines (e.g. assumptions) stay on the page.
+    const maxW = A4[0] - 2 * M;
+    const lines: string[] = [];
+    let line = "";
+    for (const word of safe.split(" ")) {
+      const next = line ? `${line} ${word}` : word;
+      if (line && f.widthOfTextAtSize(next, size) > maxW) {
+        lines.push(line);
+        line = word;
+      } else line = next;
+    }
+    lines.push(line);
+    for (const l of lines) {
+      this.ensureSpace(size + 4);
+      this.page.drawText(l, { x: M, y: this.y, size, font: f, color });
+      this.y -= size + 4;
+    }
   }
 
   title(s: string) {
@@ -209,7 +219,7 @@ export async function spillReport(
   scenario: { pipeline: { length_m: number; type: string; id: string } },
   spillId = "SPL-0001",
   fieldEntries: FieldEntry[] = [],
-  source?: { source: string; nosdra: (NosdraInfo & { assumptions?: string[] }) | null } | null,
+  source?: { source: string; nosdra: NosdraInfo | null } | null,
 ): Promise<Buffer> {
   const analysisHash = response.report?.report_hash ?? "";
   const fullHash = reportHash(analysisHash, fieldEntries);
@@ -239,30 +249,40 @@ export async function spillReport(
 
   if (source?.nosdra) {
     const n = source.nosdra;
-    r.heading("Source");
+    const b = (v: number) => fmtNum(v, v % 1 ? 2 : 0);
+    r.heading("Calibrated to NOSDRA's reported volume");
     r.kv("Record", `${SOURCE_TEXT[source.source] ?? source.source} · NOSDRA ${n.nosdra_id}`);
     r.kv("Operator / facility", `${n.operator} · ${n.facility}`);
     r.kv("Place", `${n.lga} LGA, ${n.state} · ${fmtNum(n.lat, 5)}, ${fmtNum(n.lon, 5)}`);
     r.kv("Incident / JIV", `${n.incident_date}${n.jiv_date ? ` · JIV ${n.jiv_date}` : ""} · cause: ${n.cause}`);
-    const est = qs.combined ? `${fmtInt(qs.combined.best_bbl)} bbl (${qs.combined.method})` : "none";
-    const diff = qs.combined ? ` · difference ${fmtNum(((qs.combined.best_bbl - n.volume_bbl) / n.volume_bbl) * 100, 1)}%` : "";
-    r.kv("NOSDRA volume vs estimate", `${fmtNum(n.volume_bbl, n.volume_bbl % 1 ? 2 : 0)} bbl reported · ${est} estimated${diff}`);
-    if (n.recovered_bbl != null) r.kv("NOSDRA recovered", `${fmtNum(n.recovered_bbl, n.recovered_bbl % 1 ? 2 : 0)} bbl${n.cleanup_completed ? ` · clean-up completed ${n.cleanup_completed}` : ""}`);
-    for (const a of n.assumptions ?? []) r.text(`Assumed: ${a}`, 8, C.muted);
+    r.kv("NOSDRA reported volume", `${b(n.volume_bbl)} bbl`);
+    if (qs.combined) {
+      const c = qs.combined;
+      const pct = fmtNum(((c.high_m3 - c.best_m3) / c.best_m3) * 100, 1);
+      r.kv("Range under these assumptions", `${fmtInt(c.low_m3 * 6.28981)} – ${fmtInt(c.high_m3 * 6.28981)} bbl (±${pct}%) · ${c.method}`);
+    }
+    if (n.recovered_bbl != null) r.kv("NOSDRA recovered", `${b(n.recovered_bbl)} bbl${n.cleanup_completed ? ` · clean-up completed ${n.cleanup_completed}` : ""}`);
+    r.text("Plausibility check - field team to confirm", 9, C.slate, "bold");
+    if (n.calibration) r.text(n.calibration, 8.5, C.body);
+    for (const a of n.assumptions ?? []) r.text(`- ${a}`, 8, C.muted);
+    r.text("These inputs were chosen to reproduce the reported volume, so agreement with NOSDRA is by construction, not an independent check.", 8, C.muted);
     r.spacer();
   }
 
   // Summary box (four columns, rendered as stacked labels).
   r.heading("Summary");
+  const calibrated = !!source?.nosdra && !!qs.combined;
   r.kv(
     "Volume released",
-    q
+    calibrated
+      ? `${fmtInt(qs.combined!.low_m3 * 6.28981)} - ${fmtInt(qs.combined!.high_m3 * 6.28981)} bbl (±${fmtNum(((qs.combined!.high_m3 - qs.combined!.best_m3) / qs.combined!.best_m3) * 100, 1)}%) · calibrated to NOSDRA's ${fmtNum(source!.nosdra!.volume_bbl, source!.nosdra!.volume_bbl % 1 ? 2 : 0)} bbl`
+      : q
       ? `${fmtInt(q.volume_bbl)} bbl · ${fmtNum(q.volume_m3)} m³ · ±${q.uncertainty_pct}%`
       : qs.combined
         ? `${fmtInt(qs.combined.best_bbl)} bbl · ${fmtNum(qs.combined.best_m3)} m³ · ${qs.combined.method} (no meter data)`
         : "No estimate recorded",
   );
-  r.kv("Location", `KM ${fmtNum(leak.location_m / 1000, 2)} ±${fmtInt(leak.location_uncertainty_m)} m`);
+  r.kv("Location", q ? `KM ${fmtNum(leak.location_m / 1000, 2)} ±${fmtInt(leak.location_uncertainty_m)} m` : "NOSDRA coordinates");
   r.kv("Coordinates", `${fmtNum(leak.location_lonlat[0], 5)}, ${fmtNum(leak.location_lonlat[1], 5)}`);
   r.kv("Detected", fmtUtc(leak.detected_at));
   r.kv("Release duration", `${fmtNum(leak.duration_hours, 1)} h · shut in ${fmtUtc(leak.shut_in_at)}`);
@@ -325,7 +345,7 @@ export async function spillReport(
   r.spacer();
 
   r.heading("Location");
-  r.kv("Location along pipeline", `KM ${fmtNum(leak.location_m / 1000, 2)} (±${fmtInt(leak.location_uncertainty_m)} m)`);
+  r.kv("Location along pipeline", q ? `KM ${fmtNum(leak.location_m / 1000, 2)} (±${fmtInt(leak.location_uncertainty_m)} m)` : "Not applicable: NOSDRA coordinates");
   r.kv("Coordinates (lon, lat)", `${fmtNum(leak.location_lonlat[0], 5)}, ${fmtNum(leak.location_lonlat[1], 5)}`);
   r.spacer();
 
