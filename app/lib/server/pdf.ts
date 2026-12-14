@@ -4,6 +4,8 @@
  * engine values use half-even and are never re-rounded here.
  */
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
+import type { FieldEntry } from "../quantify/entries";
+import { quantificationSection, reportHash } from "../quantify/reportSection";
 import type { AnalyzeResponse } from "../engine/report";
 
 const A4 = [595.28, 841.89] as const;
@@ -178,8 +180,16 @@ function header(r: Report, spillId: string, pipelineId: string, type: string, ge
   r.spacer();
 }
 
-export async function spillReport(response: AnalyzeResponse, scenario: { pipeline: { length_m: number; type: string; id: string } }, spillId = "SPL-0001"): Promise<Buffer> {
-  const r = await Report.create(response.report?.report_hash ?? "");
+export async function spillReport(
+  response: AnalyzeResponse,
+  scenario: { pipeline: { length_m: number; type: string; id: string } },
+  spillId = "SPL-0001",
+  fieldEntries: FieldEntry[] = [],
+): Promise<Buffer> {
+  const analysisHash = response.report?.report_hash ?? "";
+  const fullHash = reportHash(analysisHash, fieldEntries);
+  const liveEntries = fieldEntries.filter((e) => !e.deleted_at).length;
+  const r = await Report.create(fullHash);
   header(
     r,
     spillId,
@@ -228,6 +238,41 @@ export async function spillReport(response: AnalyzeResponse, scenario: { pipelin
   r.kv("Volume range", `${fmtNum(q.volume_range_m3[0])} – ${fmtNum(q.volume_range_m3[1])} m³`);
   r.spacer();
 
+  const vol = (v: number) => fmtNum(v, Math.abs(v) < 10 ? 2 : 1);
+  const qs = quantificationSection(response as unknown as Parameters<typeof quantificationSection>[0], fieldEntries);
+  r.text("Methods", 10, C.slate, "serif");
+  for (const row of qs.rows) {
+    r.text(`${row.method} · ${row.confidence} confidence`, 8.5, C.slate, "bold");
+    if (row.inputs) r.text(`Inputs: ${row.inputs}`, 8, C.muted);
+    r.text(
+      `Range ${vol(row.low_m3)} – ${vol(row.high_m3)} m³ · best ${vol(row.best_m3)} m³ (${fmtInt(row.best_bbl)} bbl)`,
+      8.5,
+      C.body,
+    );
+  }
+  r.spacer(4);
+  if (qs.combined) {
+    r.kv(
+      "Reconciled best estimate",
+      `${fmtNum(qs.combined.best_m3)} m³ (${fmtInt(qs.combined.best_bbl)} bbl) · ${qs.combined.method}, highest confidence`,
+    );
+  }
+  r.kv(
+    "Methods disagree (> 50 %)",
+    qs.disagree ? `Yes: up to ${qs.max_deviation_pct}% from the best estimate. Review the inputs.` : qs.rows.length > 1 ? `No (largest gap ${qs.max_deviation_pct}%)` : "Only one method recorded",
+  );
+  if (qs.recovery) {
+    const rv = qs.recovery;
+    r.kv(
+      "Recovered vs remaining",
+      `${fmtInt(rv.recovered_bbl)} bbl recovered (${fmtNum(rv.recovered_pct, 1)}%) · ${fmtInt(rv.remaining_bbl)} bbl remaining${rv.over_recovered ? " · more recovered than the best estimate" : ""}`,
+    );
+    for (const e of rv.entries) r.text(e, 8, C.muted);
+  } else {
+    r.kv("Recovered vs remaining", "No recovery recorded");
+  }
+  r.spacer();
+
   r.heading("Location");
   r.kv("Location along pipeline", `KM ${fmtNum(leak.location_m / 1000, 2)} (±${fmtInt(leak.location_uncertainty_m)} m)`);
   r.kv("Coordinates (lon, lat)", `${fmtNum(leak.location_lonlat[0], 5)}, ${fmtNum(leak.location_lonlat[1], 5)}`);
@@ -254,9 +299,21 @@ export async function spillReport(response: AnalyzeResponse, scenario: { pipelin
   r.text("Input hash", 8.5, C.body, "bold");
   r.text(response.report?.input_hash ?? "");
   r.text("Report hash", 8.5, C.body, "bold");
-  r.text(response.report?.report_hash ?? "");
+  r.text(fullHash);
   r.spacer();
-  r.text("Re-running feasibility3d-method v0.1 on the same input reproduces this report_hash exactly.", 8, C.muted);
+  if (liveEntries > 0) {
+    r.text("Analysis hash", 8.5, C.body, "bold");
+    r.text(analysisHash);
+    r.spacer();
+    r.text(
+      `The report hash covers the analysis hash and the ${liveEntries} field entr${liveEntries === 1 ? "y" : "ies"} above (values, who, when, entry hashes).`,
+      8,
+      C.muted,
+    );
+    r.text("Re-running feasibility3d-method v0.1 on the same input reproduces the analysis hash exactly.", 8, C.muted);
+  } else {
+    r.text("Re-running feasibility3d-method v0.1 on the same input reproduces this report_hash exactly.", 8, C.muted);
+  }
 
   return r.finish();
 }
