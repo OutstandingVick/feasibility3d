@@ -6,6 +6,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
 import type { FieldEntry } from "../quantify/entries";
 import { quantificationSection, reportHash } from "../quantify/reportSection";
+import { ANALYSIS_HASH_LABEL, REPORT_HASH_LABEL } from "../types";
 import type { AnalyzeResponse } from "../engine/report";
 
 const A4 = [595.28, 841.89] as const;
@@ -298,22 +299,22 @@ export async function spillReport(
   r.spacer();
   r.text("Input hash", 8.5, C.body, "bold");
   r.text(response.report?.input_hash ?? "");
-  r.text("Report hash", 8.5, C.body, "bold");
-  r.text(fullHash);
-  r.spacer();
+  // Same labels as the app (Integrity card and tab).
+  r.text(ANALYSIS_HASH_LABEL, 8.5, C.body, "bold");
+  r.text(analysisHash);
   if (liveEntries > 0) {
-    r.text("Analysis hash", 8.5, C.body, "bold");
-    r.text(analysisHash);
+    r.text(REPORT_HASH_LABEL, 8.5, C.body, "bold");
+    r.text(fullHash);
     r.spacer();
     r.text(
       `The report hash covers the analysis hash and the ${liveEntries} field entr${liveEntries === 1 ? "y" : "ies"} above (values, who, when, entry hashes).`,
       8,
       C.muted,
     );
-    r.text("Re-running feasibility3d-method v0.1 on the same input reproduces the analysis hash exactly.", 8, C.muted);
   } else {
-    r.text("Re-running feasibility3d-method v0.1 on the same input reproduces this report_hash exactly.", 8, C.muted);
+    r.spacer();
   }
+  r.text("Re-running feasibility3d-method v0.1 on the same input reproduces the analysis hash exactly.", 8, C.muted);
 
   return r.finish();
 }

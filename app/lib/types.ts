@@ -196,7 +196,21 @@ export interface SessionUser {
 export interface VerifyResponse {
   repeatable: boolean;
   report_hash: string;
+  /** Present when verifying a spill (?spill_id=). */
+  analysis?: { hash: string; ok: boolean };
+  /** Present when that spill has live field entries. */
+  report?: { hash: string; ok: boolean; field_entries: number; tampered_entries: string[] } | null;
 }
+
+export interface SpillHashes {
+  analysis_hash: string;
+  /** Null when there are no live field entries. */
+  report_hash: string | null;
+  field_entries: number;
+}
+
+export const ANALYSIS_HASH_LABEL = "Analysis hash";
+export const REPORT_HASH_LABEL = "Report hash (analysis + field entries)";
 
 export interface FormAData {
   draft: boolean;

@@ -13,10 +13,11 @@ import { Tabs } from "@/components/Tabs";
 import { CreateReportDialog } from "@/components/CreateReportDialog";
 import { StatusPill, type PulseTone } from "@/components/StatusPill";
 import { CopyField } from "@/components/CopyField";
+import { HashChecks } from "@/components/HashChecks";
 import { Skeleton } from "@/components/Skeleton";
 import { OfflineCard } from "@/components/OfflineCard";
 import { SYNCED_EVENT } from "@/lib/offlineQueue";
-import { auditVerify, evidenceUrl, formAPdfUrl, getSpill, reportPdfUrl, setSpillStatus, uploadEvidence, verify } from "@/lib/api";
+import { auditVerify, evidenceUrl, formAPdfUrl, getSpill, reportPdfUrl, setSpillStatus, uploadEvidence } from "@/lib/api";
 import {
   formatBbl,
   formatCoord,
@@ -277,7 +278,7 @@ export default function SpillDetailPage() {
             {tab === "Overview" && <OverviewTab analysis={analysis} scenario={scenario} />}
             {tab === "Quantification" && <QuantificationTab analysis={analysis} spillId={spill.id} />}
             {tab === "Impact" && <ImpactTab analysis={analysis} />}
-            {tab === "Integrity" && <EvidenceTab analysis={analysis} />}
+            {tab === "Integrity" && <EvidenceTab analysis={analysis} spillId={spill.id} />}
           </>
         )}
         {tab === "Regulatory forms" && (
@@ -771,41 +772,12 @@ function EvidenceUploadTab({ spillId, evidence }: { spillId: string; evidence: E
   );
 }
 
-function EvidenceTab({ analysis }: { analysis: AnalyzeResponse }) {
-  const [verifying, setVerifying] = useState(false);
-  const [result, setResult] = useState<boolean | null>(null);
-
-  async function handleVerify() {
-    setVerifying(true);
-    setResult(null);
-    try {
-      const v = await verify();
-      setResult(v.repeatable);
-    } catch {
-      setResult(false);
-    } finally {
-      setVerifying(false);
-    }
-  }
-
+function EvidenceTab({ analysis, spillId }: { analysis: AnalyzeResponse; spillId: string }) {
   return (
     <div className="max-w-2xl space-y-4">
       <CopyField label="Method version" value={analysis.report.method_version} />
       <CopyField label="Input hash" value={analysis.report.input_hash} />
-      <CopyField label="Report hash" value={analysis.report.report_hash} />
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={handleVerify}
-          disabled={verifying}
-          className="flex items-center gap-2 rounded-lg btn-primary px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
-        >
-          {verifying && <Loader2 className="h-4 w-4 animate-spin" />}
-          Verify now
-        </button>
-        {result === true && <StatusPill tone="success" label="Verified — repeatable" />}
-        {result === false && <StatusPill tone="danger" label="Mismatch" />}
-      </div>
+      <HashChecks spillId={spillId} analysisHash={analysis.report.report_hash} />
     </div>
   );
 }

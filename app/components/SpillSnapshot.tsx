@@ -6,7 +6,9 @@ import { Info, MapPin } from "lucide-react";
 import Link from "next/link";
 import { ExpandButton } from "@/components/ExpandButton";
 import { ExpandModal } from "@/components/ExpandModal";
-import { evidenceUrl, verify } from "@/lib/api";
+import { evidenceUrl } from "@/lib/api";
+import { verifySpillHashes, type HashResult } from "@/components/HashChecks";
+import { ANALYSIS_HASH_LABEL, REPORT_HASH_LABEL } from "@/lib/types";
 import { formatCoord, formatKm, roundHalfUp, toLatLng } from "@/lib/format";
 import { tilePath } from "@/lib/tiles";
 import { useOutsideClose } from "@/lib/useOutsideClose";
@@ -96,7 +98,7 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
 
       <div className="mt-3 flex items-end justify-between gap-3">
         <div className="flex items-center gap-2">
-          <VerifyPill />
+          <VerifyPill spillId={spillId} />
           <button
             type="button"
             aria-label="More info"
@@ -182,32 +184,33 @@ function Stat({ value, label }: { value: string; label: string }) {
   );
 }
 
-function VerifyPill() {
-  const [state, setState] = useState<"idle" | "ok" | "bad">("idle");
+function VerifyPill({ spillId }: { spillId: string }) {
+  const [state, setState] = useState<HashResult | "idle">("idle");
 
-  async function handleVerify() {
-    try {
-      const v = await verify();
-      setState(v.repeatable ? "ok" : "bad");
-    } catch {
-      setState("bad");
-    }
+  if (state === "idle") {
+    return (
+      <button
+        type="button"
+        onClick={async () => setState(await verifySpillHashes(spillId))}
+        className="pill btn-primary font-medium transition-colors"
+      >
+        Verify
+      </button>
+    );
   }
-
-  if (state === "ok") {
-    return <span className="pill bg-primary font-medium text-text">Verified ✓</span>;
-  }
-  if (state === "bad") {
-    return <span className="pill bg-danger/15 font-medium text-danger">Mismatch</span>;
-  }
+  if (state === "error") return <span className="pill bg-danger/15 font-medium text-danger">Could not verify</span>;
+  const tone = (ok: boolean) => (ok ? "bg-success/15 text-success" : "bg-danger/15 text-danger");
   return (
-    <button
-      type="button"
-      onClick={handleVerify}
-      className="pill btn-primary font-medium transition-colors "
-    >
-      Verify
-    </button>
+    <span className="flex flex-wrap items-center gap-1.5">
+      <span className={`pill font-medium ${tone(state.analysis)}`} title={ANALYSIS_HASH_LABEL}>
+        {state.report === null ? (state.analysis ? "Verified ✓" : "Mismatch ✗") : `Analysis ${state.analysis ? "✓" : "✗"}`}
+      </span>
+      {state.report !== null && (
+        <span className={`pill font-medium ${tone(state.report)}`} title={REPORT_HASH_LABEL}>
+          Report {state.report ? "✓" : "✗"}
+        </span>
+      )}
+    </span>
   );
 }
 

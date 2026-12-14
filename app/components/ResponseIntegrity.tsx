@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Droplets, ScrollText, ShieldCheck } from "lucide-react";
+import { useSpillHashes } from "@/lib/useSpillHashes";
+import { ANALYSIS_HASH_LABEL, REPORT_HASH_LABEL } from "@/lib/types";
 import { ExpandButton } from "@/components/ExpandButton";
 import { ExpandModal } from "@/components/ExpandModal";
 import { auditVerify, reportPdfUrl } from "@/lib/api";
@@ -96,7 +98,10 @@ function IntegrityBody({
   integrity: AuditVerification | null;
   integrityLabel: string;
 }) {
-  const hashPrefix = analysis.report.report_hash.replace("sha256:", "").slice(0, 10);
+  const hashes = useSpillHashes(spillId, analysis.report.report_hash);
+  const short = (h: string) => h.replace("sha256:", "").slice(0, 12);
+  // The paper shows the hash the PDF prints: the report hash when field entries exist.
+  const hashPrefix = short(hashes.report_hash ?? hashes.analysis_hash).slice(0, 10);
   const fanAreaRef = useRef<HTMLDivElement>(null);
   const [fanScale, setFanScale] = useState(1);
 
@@ -148,6 +153,19 @@ function IntegrityBody({
           </a>
         </div>
       </div>
+
+      <dl className="mb-3 space-y-1 text-[11px]">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-faint">{ANALYSIS_HASH_LABEL}</dt>
+          <dd className="font-mono text-text" title={hashes.analysis_hash}>{short(hashes.analysis_hash)}…</dd>
+        </div>
+        {hashes.report_hash && (
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-faint">{REPORT_HASH_LABEL}</dt>
+            <dd className="font-mono text-text" title={hashes.report_hash}>{short(hashes.report_hash)}…</dd>
+          </div>
+        )}
+      </dl>
 
       <div className="mt-auto flex items-stretch justify-between border-t border-border-soft pt-4">
         <IntegrityStat

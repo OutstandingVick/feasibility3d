@@ -28,6 +28,7 @@ import type {
   SpillSummary,
   SessionUser,
   VerifyResponse,
+  SpillHashes,
 } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -89,8 +90,12 @@ export function runAnalysis(): Promise<AnalyzeResponse> {
   return request<AnalyzeResponse>("/analyze", { method: "POST" });
 }
 
-export function verify(): Promise<VerifyResponse> {
-  return request<VerifyResponse>("/verify");
+export function verify(spillId?: string): Promise<VerifyResponse> {
+  return request<VerifyResponse>(spillId ? `/verify?spill_id=${encodeURIComponent(spillId)}` : "/verify");
+}
+
+export function getSpillHashes(spillId: string): Promise<SpillHashes> {
+  return request<SpillHashes>(`/spills/${encodeURIComponent(spillId)}/hashes`, { cache: "no-store" });
 }
 
 export function getFormA(): Promise<FormAData> {
