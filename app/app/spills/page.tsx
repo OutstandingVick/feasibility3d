@@ -155,7 +155,7 @@ function SpillsTable() {
 export default function SpillsPage() {
   return (
     <div>
-      <h1 className="mb-5 text-2xl font-semibold text-text">Spills</h1>
+      <h1 className="mb-5 font-display text-[30px] font-normal leading-tight text-text">Spills</h1>
       <Suspense fallback={<Skeleton className="h-64" />}>
         <SpillsTable />
       </Suspense>

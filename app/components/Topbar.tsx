@@ -66,7 +66,7 @@ export function Topbar({ title, breadcrumb }: TopbarProps) {
       </div>
 
       <div className="mt-3 flex items-center justify-between">
-        <h1 className="text-[28px] font-semibold leading-tight text-text">
+        <h1 className="font-display text-[32px] font-normal leading-tight text-text">
           {title}
         </h1>
 

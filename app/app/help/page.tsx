@@ -69,7 +69,7 @@ export default function HelpPage() {
           <CircleHelp className="h-6 w-6" />
         </span>
         <div>
-          <h1 className="text-2xl font-semibold text-text">Help &amp; docs</h1>
+          <h1 className="font-display text-[30px] font-normal leading-tight text-text">Help &amp; docs</h1>
           <p className="text-sm text-muted">How Feasibility3D detects, measures and records spills.</p>
         </div>
       </div>

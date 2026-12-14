@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/EmptyState";
 export default function IntegrationsPage() {
   return (
     <div>
-      <h1 className="mb-5 text-2xl font-semibold text-text">Integrations</h1>
+      <h1 className="mb-5 font-display text-[30px] font-normal leading-tight text-text">Integrations</h1>
       <div className="card">
         <EmptyState
           icon={<Plug className="h-6 w-6" />}

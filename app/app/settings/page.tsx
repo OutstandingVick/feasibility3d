@@ -92,7 +92,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <h1 className="mb-6 text-2xl font-semibold text-text">Settings</h1>
+      <h1 className="mb-6 font-display text-[30px] font-normal leading-tight text-text">Settings</h1>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="card">

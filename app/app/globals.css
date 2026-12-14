@@ -2,24 +2,24 @@
 
 @theme {
   /* Page + container */
-  --color-bg: #f4f6f0;
-  --color-container: #fafaf8;
+  --color-bg: #f1efea;
+  --color-container: #f8f7f3;
 
   /* Cards */
   --color-surface: #ffffff;
-  --color-surface2: #f7f7f4;
-  --color-surface3: #efefea;
-  --color-border: #e7e7e2;
-  --color-border-soft: #efefea;
+  --color-surface2: #f6f5f1;
+  --color-surface3: #eeece6;
+  --color-border: #e4e1da;
+  --color-border-soft: #ebe8e2;
 
   /* Text */
-  --color-text: #111111;
-  --color-muted: #6b6b6b;
-  --color-faint: #9a9a94;
+  --color-text: #161514;
+  --color-muted: #6f6b65;
+  --color-faint: #a19c94;
 
   /* Accent */
-  --color-primary: #d7f26b;
-  --color-primary-dark: #b8da3e;
+  --color-primary: #dbe4bd;
+  --color-primary-dark: #bccb92;
   --color-green: #1f3b2d;
 
   /* Status */
@@ -29,6 +29,7 @@
   --color-success: #22c55e;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-marcellus), ui-serif, Georgia, serif;
 }
 
 html,
@@ -38,16 +39,20 @@ body {
 
 @layer components {
   .card {
-    border-radius: 20px;
+    border-radius: 24px;
     background: var(--color-surface);
-    padding: 20px;
+    padding: 22px;
     border: 1px solid var(--color-border-soft);
+    box-shadow:
+      0 1px 2px rgba(22, 21, 20, 0.04),
+      0 12px 32px -18px rgba(22, 21, 20, 0.18);
   }
 
   .card-title {
-    font-size: 18px;
-    font-weight: 500;
-    letter-spacing: -0.01em;
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 400;
+    letter-spacing: 0;
     color: var(--color-text);
   }
 
@@ -104,7 +109,7 @@ body {
 
 body {
   display: flow-root;
-  background: linear-gradient(135deg, #f4f6f0 0%, #eef6da 100%);
+  background: linear-gradient(180deg, #f1efea 0%, #e9e6df 100%);
   background-attachment: fixed;
   min-height: 100vh;
   color: var(--color-text);

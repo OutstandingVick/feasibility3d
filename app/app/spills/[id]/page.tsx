@@ -133,7 +133,7 @@ export default function SpillDetailPage() {
   if (error) {
     return (
       <div>
-        <h1 className="mb-5 text-2xl font-semibold text-text">Spill details</h1>
+        <h1 className="mb-5 font-display text-[30px] font-normal leading-tight text-text">Spill details</h1>
         <div className="card">
           <OfflineCard message={error} />
         </div>
@@ -144,7 +144,7 @@ export default function SpillDetailPage() {
   if (!spill) {
     return (
       <div>
-        <h1 className="mb-5 text-2xl font-semibold text-text">Spill details</h1>
+        <h1 className="mb-5 font-display text-[30px] font-normal leading-tight text-text">Spill details</h1>
         <div className="space-y-4">
           <Skeleton className="h-24" />
           <Skeleton className="h-10 w-72" />
@@ -160,7 +160,7 @@ export default function SpillDetailPage() {
   return (
     <div>
       <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold text-text">
+        <h1 className="text-[30px] font-medium tracking-tight leading-tight text-text">
           {spill.id} · {spill.pipeline_id}
         </h1>
         <a

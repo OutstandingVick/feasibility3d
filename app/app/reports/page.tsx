@@ -115,7 +115,7 @@ export default function ReportsPage() {
     <div className="min-h-0 flex-1 overflow-y-auto pr-1">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="mb-1 text-2xl font-semibold text-text">Reports</h1>
+          <h1 className="mb-1 font-display text-[30px] font-normal leading-tight text-text">Reports</h1>
           <p className="text-sm text-muted">
             Every generated report is fingerprinted (SHA-256) and recorded in the audit chain.
           </p>

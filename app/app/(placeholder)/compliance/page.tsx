@@ -111,7 +111,7 @@ export default function CompliancePage() {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto pr-1">
       <div className="mb-5">
-        <h1 className="text-2xl font-semibold text-text">Compliance</h1>
+        <h1 className="font-display text-[30px] font-normal leading-tight text-text">Compliance</h1>
         <p className="mt-1 text-sm text-muted">
           Regulatory form deadlines and status for every recorded spill, from the live data.
         </p>
