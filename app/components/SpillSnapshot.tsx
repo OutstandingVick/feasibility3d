@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAdminArea } from "@/lib/useAdminArea";
-import { Info } from "lucide-react";
+import { Info, MapPin } from "lucide-react";
 import Link from "next/link";
 import { ExpandButton } from "@/components/ExpandButton";
 import { ExpandModal } from "@/components/ExpandModal";
@@ -149,7 +149,10 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
     <>
       <div data-card className="card flex h-full min-h-0 flex-col overflow-hidden">
         <div className="flex items-center justify-between">
-          <h2 className="card-title">Spill snapshot</h2>
+          <div>
+            <div className="eyebrow"><MapPin aria-hidden />Locate</div>
+            <h2 className="card-title">Spill snapshot</h2>
+          </div>
           <ExpandButton onClick={() => setExpanded(true)} />
         </div>
         {body}
@@ -201,7 +204,7 @@ function VerifyPill() {
     <button
       type="button"
       onClick={handleVerify}
-      className="pill bg-primary font-medium text-text transition-colors hover:bg-primary-dark"
+      className="pill btn-primary font-medium transition-colors "
     >
       Verify
     </button>

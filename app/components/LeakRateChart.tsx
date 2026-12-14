@@ -1,5 +1,7 @@
 "use client";
 
+import { Activity } from "lucide-react";
+
 import { useEffect, useRef, useState } from "react";
 import { ExpandButton } from "@/components/ExpandButton";
 import { ExpandModal } from "@/components/ExpandModal";
@@ -186,7 +188,10 @@ export function LeakRateChart({ analysis, readings }: LeakRateChartProps) {
     <>
       <div data-card className="card flex h-full min-h-0 flex-col overflow-hidden">
         <div className="flex items-center justify-between">
-          <h2 className="card-title">Leak rate</h2>
+          <div>
+            <div className="eyebrow"><Activity aria-hidden />Quantify</div>
+            <h2 className="card-title">Leak rate</h2>
+          </div>
           <ExpandButton onClick={() => setExpanded(true)} />
         </div>
         <LeakRateChartBody

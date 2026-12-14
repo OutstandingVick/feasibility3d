@@ -13,7 +13,7 @@ import { addMeasurement, addRecovery, removeRecovery, useSpillFieldData } from "
 type Kind = "water" | "land" | "satellite" | "flowline";
 
 const input = "h-9 w-full rounded-[10px] border border-border bg-surface px-3 text-sm text-text";
-const btn = "inline-flex h-9 items-center gap-1.5 rounded-[10px] bg-primary px-3 text-sm font-medium text-text hover:bg-primary-dark disabled:opacity-50";
+const btn = "inline-flex h-9 items-center gap-1.5 rounded-[10px] btn-primary px-3 text-sm font-medium disabled:opacity-50";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (

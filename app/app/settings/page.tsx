@@ -182,7 +182,7 @@ export default function SettingsPage() {
               type="button"
               onClick={handleAdd}
               disabled={readOnly || adding}
-              className="flex h-10 items-center gap-2 rounded-[10px] bg-primary px-4 text-sm font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-50"
+              className="flex h-10 items-center gap-2 rounded-[10px] btn-primary px-4 text-sm font-medium transition-colors disabled:opacity-50"
             >
               {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
               Add

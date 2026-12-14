@@ -211,9 +211,9 @@ export function Sidebar() {
           onClick={handleRunAnalysis}
           disabled={refreshing}
           aria-label="Run analysis"
-          className={`mt-6 flex items-center justify-center gap-2 rounded-[12px] bg-primary font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-60 ${
-            c ? "h-11 w-11" : "h-11 w-full text-sm"
-          }`}
+          className={`mt-6 flex items-center justify-center gap-2 rounded-[12px] btn-primary font-medium transition-colors disabled:opacity-60 ${
+ c ? "h-11 w-11" : "h-11 w-full text-sm"
+ }`}
         >
           {refreshing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
           {!c && "Run analysis"}

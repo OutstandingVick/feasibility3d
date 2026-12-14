@@ -71,7 +71,7 @@ export default function Dashboard() {
               type="button"
               onClick={() => void runAnalysis()}
               disabled={refreshing}
-              className="rounded-[12px] bg-primary px-4 py-2 text-sm font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-60"
+              className="rounded-[12px] btn-primary px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
             >
               {refreshing ? "Running…" : "Run analysis"}
             </button>

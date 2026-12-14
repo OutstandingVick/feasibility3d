@@ -124,7 +124,7 @@ export default function ReportsPage() {
           type="button"
           onClick={() => setCreating(true)}
           data-create-report-button
-          className="flex h-10 items-center gap-2 rounded-[12px] bg-primary px-4 text-sm font-medium text-text transition-colors hover:bg-primary-dark"
+          className="flex h-10 items-center gap-2 rounded-[12px] btn-primary px-4 text-sm font-medium transition-colors "
         >
           <Plus className="h-4 w-4" /> Create report
         </button>
@@ -320,7 +320,7 @@ function ReportPanel({
             type="button"
             disabled={missing || busy !== null}
             onClick={() => void run("download")}
-            className="flex h-10 items-center gap-2 rounded-[12px] bg-primary px-4 text-sm font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-50"
+            className="flex h-10 items-center gap-2 rounded-[12px] btn-primary px-4 text-sm font-medium transition-colors disabled:opacity-50"
           >
             {busy === "download" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             Download

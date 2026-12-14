@@ -66,7 +66,10 @@ export function ResponseIntegrity({
     <>
       <div data-card className="card flex h-full min-h-0 flex-col overflow-hidden">
         <div className="flex items-center justify-between">
-          <h2 className="card-title">Response &amp; integrity</h2>
+          <div>
+            <div className="eyebrow"><ShieldCheck aria-hidden />Record</div>
+            <h2 className="card-title">Response &amp; integrity</h2>
+          </div>
           <ExpandButton onClick={() => setExpanded(true)} />
         </div>
         {body}

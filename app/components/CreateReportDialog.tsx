@@ -424,7 +424,7 @@ export function CreateReportDialog({
               type="button"
               onClick={() => void submit()}
               disabled={busy || !form || !spillId}
-              className="ml-auto flex h-10 items-center gap-2 rounded-[12px] bg-primary px-5 text-sm font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-50"
+              className="ml-auto flex h-10 items-center gap-2 rounded-[12px] btn-primary px-5 text-sm font-medium transition-colors disabled:opacity-50"
             >
               {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               Create report

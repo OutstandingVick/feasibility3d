@@ -88,3 +88,21 @@ describe("db layer (Postgres)", () => {
     expect(rows.length).toBe(1);
   });
 });
+
+describe("field data (shared measurements)", () => {
+  it("stores, returns and keeps the newest copy", async () => {
+    const { getFieldData, putFieldData } = await import("../../lib/server/db");
+    await client.query("DELETE FROM field_data");
+    const a = { measurements: [{ id: "w" }], recovery: [] };
+    await putFieldData(client, "SPL-0001", a, "2026-12-01T10:00:00.000Z", "tester");
+    expect(await getFieldData(client, "SPL-0001")).toEqual({ data: a, updated_at: "2026-12-01T10:00:00.000Z" });
+    // an older write loses
+    const stale = await putFieldData(client, "SPL-0001", { measurements: [], recovery: [] }, "2026-12-01T09:00:00.000Z", "tester");
+    expect(stale.data).toEqual(a);
+    // a newer write wins
+    const b = { measurements: [], recovery: [{ recovered_bbl: 5 }] };
+    await putFieldData(client, "SPL-0001", b, "2026-12-01T11:00:00.000Z", "tester");
+    expect((await getFieldData(client, "SPL-0001"))?.data).toEqual(b);
+    expect(await getFieldData(client, "SPL-9999")).toBeNull();
+  });
+});

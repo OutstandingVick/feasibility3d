@@ -151,7 +151,7 @@ export default function CompliancePage() {
                     type="button"
                     onClick={() => handleReport(spill.id)}
                     disabled={busy === spill.id}
-                    className="flex h-9 items-center gap-2 rounded-[10px] bg-primary px-3 text-sm font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-50"
+                    className="flex h-9 items-center gap-2 rounded-[10px] btn-primary px-3 text-sm font-medium transition-colors disabled:opacity-50"
                   >
                     {busy === spill.id ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

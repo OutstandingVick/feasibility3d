@@ -322,3 +322,23 @@ export function saveReportTemplate(body: {
 export function deleteReportTemplate(id: number): Promise<{ id: number; deleted: boolean }> {
   return send(`/reports/templates/${id}`, "DELETE");
 }
+
+export interface FieldDataRecord {
+  data: { measurements: unknown[]; recovery: unknown[] } | null;
+  updated_at: string | null;
+}
+
+export function getFieldData(spillId: string): Promise<FieldDataRecord> {
+  return request(`/spills/${encodeURIComponent(spillId)}/field`, { cache: "no-store" });
+}
+
+export function putFieldData(
+  spillId: string,
+  data: { measurements: unknown[]; recovery: unknown[] },
+  updatedAt: string,
+): Promise<FieldDataRecord> {
+  return request(`/spills/${encodeURIComponent(spillId)}/field`, {
+    method: "PUT",
+    body: JSON.stringify({ data, updated_at: updatedAt }),
+  });
+}

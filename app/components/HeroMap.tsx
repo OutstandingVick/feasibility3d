@@ -264,7 +264,7 @@ function ToolbarButton({
       aria-pressed={active}
       onClick={onClick}
       className={`flex h-12 w-12 items-center justify-center rounded-[10px] transition-colors ${
-        active ? "bg-primary text-text" : "text-text hover:bg-surface2"
+        active ? "bg-text text-white" : "text-text hover:bg-surface2"
       }`}
     >
       {children}
@@ -486,7 +486,7 @@ function LayersMenu({
           {([["states", "State borders", states], ["lgas", "LGA borders", lgas]] as const).map(([k, label, on]) => (
             <button key={k} type="button" role="menuitemcheckbox" aria-checked={on} onClick={() => onToggle(k)} className={row}>
               {label}
-              <span aria-hidden className={`h-4 w-7 rounded-full p-0.5 transition-colors ${on ? "bg-primary-dark" : "bg-surface3"}`}>
+              <span aria-hidden className={`h-4 w-7 rounded-full p-0.5 transition-colors ${on ? "bg-text" : "bg-surface3"}`}>
                 <span className={`block h-3 w-3 rounded-full bg-white transition-transform ${on ? "translate-x-3" : ""}`} />
               </span>
             </button>

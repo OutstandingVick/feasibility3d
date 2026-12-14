@@ -10,13 +10,13 @@ const A4 = [595.28, 841.89] as const;
 const M = 50; // margin
 
 const C = {
-  slate: rgb(0x11 / 255, 0x18 / 255, 0x27 / 255),
-  body: rgb(0x37 / 255, 0x41 / 255, 0x51 / 255),
-  muted: rgb(0x6b / 255, 0x72 / 255, 0x80 / 255),
-  teal: rgb(0x14 / 255, 0xb8 / 255, 0xa6 / 255),
-  red: rgb(0xef / 255, 0x44 / 255, 0x44 / 255),
-  amber: rgb(0xf5 / 255, 0xa5 / 255, 0x24 / 255),
-  rule: rgb(0xe5 / 255, 0xe7 / 255, 0xeb / 255),
+  slate: rgb(0x16 / 255, 0x15 / 255, 0x14 / 255),
+  body: rgb(0x3a / 255, 0x37 / 255, 0x33 / 255),
+  muted: rgb(0x6f / 255, 0x6b / 255, 0x65 / 255),
+  teal: rgb(0xa9 / 255, 0xba / 255, 0x78 / 255),
+  red: rgb(0xb9 / 255, 0x4a / 255, 0x3c / 255),
+  amber: rgb(0xc2 / 255, 0x8a / 255, 0x2c / 255),
+  rule: rgb(0xe4 / 255, 0xe1 / 255, 0xda / 255),
 };
 
 function roundHalfUp(value: number, places = 0): number {
@@ -52,6 +52,7 @@ export class Report {
   private fonts: {
     normal: Awaited<ReturnType<PDFDocument["embedFont"]>>;
     bold: Awaited<ReturnType<PDFDocument["embedFont"]>>;
+    serif: Awaited<ReturnType<PDFDocument["embedFont"]>>;
   };
   private fingerprint: string;
 
@@ -74,8 +75,9 @@ export class Report {
     doc.setAuthor("Feasibility3D");
     const normal = await doc.embedFont(StandardFonts.Helvetica);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    const serif = await doc.embedFont(StandardFonts.TimesRoman);
     const page = doc.addPage([A4[0], A4[1]]);
-    return new Report(doc, page, { normal, bold }, fingerprint);
+    return new Report(doc, page, { normal, bold, serif }, fingerprint);
   }
 
   private ensureSpace(h: number) {
@@ -85,7 +87,7 @@ export class Report {
     }
   }
 
-  text(s: string, size = 9, color = C.body, font?: "normal" | "bold") {
+  text(s: string, size = 9, color = C.body, font?: "normal" | "bold" | "serif") {
     // Standard PDF fonts are WinAnsi-encoded; map the few non-WinAnsi glyphs
     // the reports use to ASCII equivalents.
     const safe = s
@@ -100,14 +102,14 @@ export class Report {
       x: M,
       y: this.y,
       size,
-      font: font === "bold" ? this.fonts.bold : this.fonts.normal,
+      font: font === "bold" ? this.fonts.bold : font === "serif" ? this.fonts.serif : this.fonts.normal,
       color,
     });
     this.y -= size + 4;
   }
 
   title(s: string) {
-    this.text(s, 17, C.slate, "bold");
+    this.text(s, 24, C.slate, "serif");
     this.y -= 4;
   }
 
@@ -117,12 +119,12 @@ export class Report {
 
   heading(s: string) {
     this.y -= 6;
-    this.text(s, 11, C.slate, "bold");
+    this.text(s, 14, C.slate, "serif");
     this.page.drawLine({
       start: { x: M, y: this.y + 2 },
       end: { x: A4[0] - M, y: this.y + 2 },
-      thickness: 1,
-      color: C.teal,
+      thickness: 0.6,
+      color: C.rule,
     });
     this.y -= 6;
   }

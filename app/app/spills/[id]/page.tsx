@@ -219,7 +219,7 @@ export default function SpillDetailPage() {
             <button
               type="button"
               onClick={() => setDialogOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-text transition-colors hover:bg-primary/90"
+              className="flex items-center gap-1.5 rounded-lg btn-primary px-3 py-2 text-sm font-medium transition-colors "
             >
               Advance to {STATUS[NEXT[spill.status]!].label}
               <ChevronRight className="h-4 w-4" />
@@ -259,7 +259,7 @@ export default function SpillDetailPage() {
                 type="button"
                 onClick={() => handleAdvance(NEXT[spill.status]!)}
                 disabled={advancing}
-                className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-text hover:bg-primary/90 disabled:opacity-60"
+                className="flex items-center gap-2 rounded-lg btn-primary px-3 py-2 text-sm font-medium disabled:opacity-60"
               >
                 {advancing && <Loader2 className="h-4 w-4 animate-spin" />}
                 Confirm
@@ -398,7 +398,7 @@ function OverviewTab({
 
       <div className="rounded-xl border border-border bg-surface p-5">
         <h3 className="mb-3 text-sm font-medium text-muted">Volume</h3>
-        <div className="text-[32px] font-semibold leading-none tabular-nums text-text">
+        <div className="figure">
           {formatBbl(quantification?.volume_bbl ?? 0)}
         </div>
         <div className="mt-1 text-sm text-muted">bbl released</div>
@@ -583,7 +583,7 @@ function RegulatoryTab({
           href={formAPdfUrl(spillId)}
           target="_blank"
           rel="noreferrer"
-          className="mt-4 block w-full rounded-lg bg-primary px-3 py-2 text-center text-sm font-medium text-text transition-colors hover:bg-primary/90"
+          className="mt-4 block w-full rounded-lg btn-primary px-3 py-2 text-center text-sm font-medium transition-colors "
         >
           {formA?.filed ? "View filed form" : "Generate draft"}
         </a>
@@ -691,7 +691,7 @@ function EvidenceUploadTab({ spillId, evidence }: { spillId: string; evidence: E
         <Upload className="h-6 w-6 text-muted" />
         <p className="mt-2 text-sm text-text">Drag and drop evidence here</p>
         <p className="mt-1 text-xs text-muted">JPEG, PNG, PDF or CSV · up to 10 MB</p>
-        <label className="mt-4 cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-text hover:bg-primary/90">
+        <label className="mt-4 cursor-pointer rounded-lg btn-primary px-4 py-2 text-sm font-medium ">
           {uploading ? "Uploading…" : "Choose file"}
           <input
             type="file"
@@ -798,7 +798,7 @@ function EvidenceTab({ analysis }: { analysis: AnalyzeResponse }) {
           type="button"
           onClick={handleVerify}
           disabled={verifying}
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-text transition-colors hover:bg-primary/90 disabled:opacity-60"
+          className="flex items-center gap-2 rounded-lg btn-primary px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
         >
           {verifying && <Loader2 className="h-4 w-4 animate-spin" />}
           Verify now
@@ -880,7 +880,7 @@ function AuditLogTab({ audit }: { audit: AuditEntry[] }) {
           type="button"
           onClick={handleVerify}
           disabled={verifying}
-          className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-text transition-colors hover:bg-primary/90 disabled:opacity-60"
+          className="flex items-center gap-2 rounded-lg btn-primary px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60"
         >
           {verifying && <Loader2 className="h-4 w-4 animate-spin" />}
           Verify chain

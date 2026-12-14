@@ -29,17 +29,17 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-bg p-6">
-      <div className="w-full max-w-sm rounded-[24px] border border-border bg-container p-8 shadow-[0_20px_60px_rgba(0,0,0,0.06)]">
-        <div className="mb-6 flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand assets */}
-          <img src="/brand/mark.svg" alt="" className="h-14 w-14 shrink-0" />
-          <div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/wordmark.svg" alt="Feasibility3D" className="mb-1 h-5 w-auto" />
-            <div className="text-xs text-muted">Spill intelligence</div>
-          </div>
-        </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-bg px-6 py-12">
+      <div className="mb-10 flex items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element -- static SVG brand assets */}
+        <img src="/brand/mark.svg" alt="" className="h-9 w-9 shrink-0" />
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/wordmark.svg" alt="Feasibility3D" className="h-4 w-auto" />
+      </div>
+      <h1 className="mb-10 max-w-md text-center font-display text-[44px] font-normal leading-[1.1] text-text">
+        Every spill, measured.
+      </h1>
+      <div className="card w-full max-w-sm p-8">
 
         {!authEnabled && (
           <div className="mb-4 rounded-[10px] bg-info/10 px-3 py-2 text-xs text-info">
@@ -58,7 +58,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="h-11 w-full rounded-[12px] bg-surface3 px-3 text-sm text-text outline-none placeholder:text-faint focus:ring-2 focus:ring-primary"
+              className="h-11 w-full rounded-[12px] bg-surface3 px-3 text-sm text-text outline-none placeholder:text-faint focus:ring-2 focus:ring-text/15"
             />
           </div>
           <div>
@@ -69,7 +69,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="h-11 w-full rounded-[12px] bg-surface3 px-3 text-sm text-text outline-none placeholder:text-faint focus:ring-2 focus:ring-primary"
+              className="h-11 w-full rounded-[12px] bg-surface3 px-3 text-sm text-text outline-none placeholder:text-faint focus:ring-2 focus:ring-text/15"
             />
           </div>
 
@@ -78,7 +78,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={busy || !authEnabled}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-primary text-sm font-medium text-text transition-colors hover:bg-primary-dark disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] btn-primary text-sm font-medium transition-colors disabled:opacity-50"
           >
             {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             Sign in
@@ -88,6 +88,7 @@ export default function LoginPage() {
           <InstallButton />
         </div>
       </div>
+      <p className="mt-8 text-xs text-faint">Found, measured and recorded — on the record.</p>
     </div>
   );
 }

@@ -23,7 +23,7 @@ export function KpiCard({
       </div>
       <div className="mt-3 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <div className="text-[32px] font-semibold leading-none tabular-nums text-text">
+          <div className="figure">
             {value}
           </div>
           <div className="mt-2 text-sm text-muted">{sub}</div>

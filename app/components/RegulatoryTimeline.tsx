@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calendar, Check, Eye, FileText, Loader2 } from "lucide-react";
+import { Calendar, Check, Eye, FileText, Landmark, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { ExpandButton } from "@/components/ExpandButton";
 import { ExpandModal } from "@/components/ExpandModal";
@@ -200,7 +200,10 @@ export function RegulatoryTimeline({ analysis, spillId, status }: RegulatoryTime
     <>
       <div data-card className="card flex h-full min-h-0 flex-col overflow-hidden">
         <div className="flex items-center justify-between">
-          <h2 className="card-title">Regulatory timeline</h2>
+          <div>
+            <div className="eyebrow"><Landmark aria-hidden />Comply</div>
+            <h2 className="card-title">Regulatory timeline</h2>
+          </div>
           <div className="flex items-center gap-2">
             <Link
               href={`/spills/${spillId}?tab=forms`}
@@ -304,7 +307,7 @@ function PopoverContent({
               type="button"
               onClick={onFile}
               disabled={readOnly || filing}
-              className="flex items-center gap-1 rounded-[8px] bg-primary px-2.5 py-1.5 text-xs font-medium text-text hover:bg-primary-dark disabled:opacity-50"
+              className="flex items-center gap-1 rounded-[8px] btn-primary px-2.5 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               {filing && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {readOnly ? "Read-only" : "Mark as filed"}
