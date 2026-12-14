@@ -74,3 +74,33 @@ export function validateEntry(kind: unknown, p: unknown): string | null {
       return null;
   }
 }
+
+// --- Shape used by the UI and reconciliation ------------------------------
+
+export type Measurement =
+  | { id: string; kind: "water"; recorded_at: string; areas: AppearanceArea[]; pending?: boolean }
+  | { id: string; kind: "land"; recorded_at: string; input: LandInput; pending?: boolean }
+  | { id: string; kind: "satellite"; recorded_at: string; input: SatelliteInput; pending?: boolean }
+  | { id: string; kind: "flowline"; recorded_at: string; input: FlowlineInput; pending?: boolean };
+
+export type RecoveryRecord = RecoveryEntry & { id: string; pending?: boolean };
+
+export interface SpillFieldData {
+  measurements: Measurement[];
+  recovery: RecoveryRecord[];
+}
+
+type Live = Pick<FieldEntry, "id" | "kind" | "payload" | "created_at"> & { pending?: boolean };
+
+/** Live (not deleted) entries → measurements + recovery, in recorded order. */
+export function toFieldData(entries: Live[]): SpillFieldData {
+  const measurements: Measurement[] = [];
+  const recovery: RecoveryRecord[] = [];
+  for (const e of entries) {
+    const meta = { id: e.id, recorded_at: e.created_at, ...(e.pending ? { pending: true } : {}) };
+    if (e.kind === "water") measurements.push({ ...meta, kind: "water", areas: (e.payload as { areas: AppearanceArea[] }).areas });
+    else if (e.kind === "recovery") recovery.push({ ...(e.payload as RecoveryEntry), ...meta });
+    else measurements.push({ ...meta, kind: e.kind, input: e.payload } as Measurement);
+  }
+  return { measurements, recovery };
+}

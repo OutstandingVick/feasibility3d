@@ -1,13 +1,14 @@
 "use client";
 
-import { AlertTriangle, X } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { formatNumber } from "@/lib/format";
 import { BBL_PER_M3 } from "@/lib/quantify/common";
 import { METHOD_LABELS, reconcile } from "@/lib/quantify/reconcile";
 import type { Confidence } from "@/lib/quantify/common";
 import { summariseRecovery } from "@/lib/quantify/recovery";
 import { methodResults, type ListedResult } from "@/lib/quantify/results";
-import { removeMeasurement, useSpillFieldData } from "@/lib/quantify/store";
+import { useSpillFieldData } from "@/lib/quantify/store";
+import { RemoveEntryButton } from "@/components/RemoveEntryButton";
 import { RecoveryBar } from "@/components/RecoveryBar";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -68,6 +69,7 @@ export function ReconciledEstimate({ spillId, analysis }: { spillId: string; ana
                   <td className="py-2.5 pr-3 text-text">
                     {METHOD_LABELS[m.id]}
                     {m.note && <div className="text-xs text-muted">{m.note}</div>}
+                    {(m as ListedResult).pending && <div className="text-xs text-warn">Not synced yet: will send when online</div>}
                   </td>
                   <td className="py-2.5 pr-3 tabular-nums text-text">
                     {formatNumber(m.range.low_m3, 2)} – {formatNumber(m.range.high_m3, 2)}
@@ -81,14 +83,9 @@ export function ReconciledEstimate({ spillId, analysis }: { spillId: string; ana
                   </td>
                   <td className="py-2.5 text-right">
                     {measurementId && (
-                      <button
-                        type="button"
-                        aria-label={`Remove ${METHOD_LABELS[m.id]} measurement`}
-                        onClick={() => removeMeasurement(spillId, measurementId)}
-                        className="icon-btn h-7 w-7"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex justify-end">
+                        <RemoveEntryButton spillId={spillId} entryId={measurementId} label={`Remove ${METHOD_LABELS[m.id]} measurement`} />
+                      </div>
                     )}
                   </td>
                 </tr>

@@ -1,8 +1,9 @@
 /**
- * Offline evidence-upload queue (IndexedDB).
+ * Offline queues (IndexedDB): evidence uploads and field quantification
+ * entries (create / delete-with-reason).
  *
- * Uploads made while offline are stored here and sent when the browser comes
- * back online (see PwaProvider). Works on every browser with IndexedDB,
+ * Changes made while offline are stored here and sent when the server is
+ * reachable again (see PwaProvider). Works on every browser with IndexedDB,
  * including iOS Safari, which has no Background Sync.
  */
 import type { EvidenceRecord } from "./types";
@@ -19,23 +20,28 @@ export interface QueuedUpload {
 
 const DB_NAME = "feasibility3d";
 const STORE = "evidence-queue";
+const FIELD_STORE = "field-queue";
 export const QUEUE_EVENT = "feasibility3d:evidence-queue";
 export const SYNCED_EVENT = "feasibility3d:evidence-synced";
 
 function open(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id", autoIncrement: true });
+    const req = indexedDB.open(DB_NAME, 2);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id", autoIncrement: true });
+      if (!db.objectStoreNames.contains(FIELD_STORE)) db.createObjectStore(FIELD_STORE, { keyPath: "seq", autoIncrement: true });
+    };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, store = STORE): Promise<T> {
   const db = await open();
   try {
     return await new Promise<T>((resolve, reject) => {
-      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
+      const req = fn(db.transaction(store, mode).objectStore(store));
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
@@ -59,11 +65,11 @@ function remove(id: number): Promise<undefined> {
 
 let flushing: Promise<number> | null = null;
 
-/** Send every queued upload. Returns how many were sent. */
+/** Send every queued upload and field change. Returns how many were sent. */
 export function flushQueue(): Promise<number> {
   if (flushing) return flushing;
   flushing = (async () => {
-    let sent = 0;
+    let sent = await flushFieldQueue();
     for (const item of await listQueued()) {
       const form = new FormData();
       form.append("file", item.file, item.filename);
@@ -93,4 +99,76 @@ export function flushQueue(): Promise<number> {
     flushing = null;
   });
   return flushing;
+}
+
+// --- Field quantification entries ----------------------------------------
+
+export type FieldOp =
+  | { seq?: number; op: "create"; spillId: string; id: string; kind: string; payload: unknown; actor: string; queuedAt: string }
+  | { seq?: number; op: "delete"; spillId: string; id: string; reason: string; actor: string; queuedAt: string };
+
+type NewFieldOp = FieldOp extends infer O ? (O extends FieldOp ? Omit<O, "seq" | "queuedAt"> : never) : never;
+
+export const FIELD_QUEUE_EVENT = "feasibility3d:field-queue";
+/** Fired with detail { id, message } when the server rejected a queued change. */
+export const FIELD_REJECTED_EVENT = "feasibility3d:field-rejected";
+
+export async function enqueueFieldOp(op: NewFieldOp): Promise<void> {
+  await tx("readwrite", (s) => s.add({ ...op, queuedAt: new Date().toISOString() }), FIELD_STORE);
+  window.dispatchEvent(new Event(FIELD_QUEUE_EVENT));
+  window.dispatchEvent(new Event(QUEUE_EVENT));
+}
+
+export function listFieldOps(): Promise<FieldOp[]> {
+  return tx("readonly", (s) => s.getAll() as IDBRequest<FieldOp[]>, FIELD_STORE);
+}
+
+function removeFieldOp(seq: number): Promise<undefined> {
+  return tx("readwrite", (s) => s.delete(seq) as IDBRequest<undefined>, FIELD_STORE);
+}
+
+let fieldFlushing: Promise<number> | null = null;
+
+/** Send queued field changes in order. Stops at the first network failure. */
+export function flushFieldQueue(): Promise<number> {
+  if (fieldFlushing) return fieldFlushing;
+  fieldFlushing = (async () => {
+    let sent = 0;
+    for (const op of await listFieldOps()) {
+      const base = `/api/spills/${encodeURIComponent(op.spillId)}/field-entries`;
+      let response: Response;
+      try {
+        response =
+          op.op === "create"
+            ? await fetch(base, {
+                method: "POST",
+                credentials: "include",
+                headers: { "Content-Type": "application/json", "X-Feasibility3D-Actor": op.actor },
+                body: JSON.stringify({ id: op.id, kind: op.kind, payload: op.payload }),
+              })
+            : await fetch(`${base}/${encodeURIComponent(op.id)}`, {
+                method: "DELETE",
+                credentials: "include",
+                headers: { "Content-Type": "application/json", "X-Feasibility3D-Actor": op.actor },
+                body: JSON.stringify({ reason: op.reason }),
+              });
+      } catch {
+        break; // still offline; try again later
+      }
+      if (response.status === 503 || response.status === 401 || response.status >= 500) break; // keep it
+      if (op.seq !== undefined) await removeFieldOp(op.seq);
+      if (response.ok) sent++;
+      else {
+        const body = (await response.json().catch(() => null)) as { message?: string } | null;
+        window.dispatchEvent(
+          new CustomEvent(FIELD_REJECTED_EVENT, { detail: { id: op.id, message: body?.message ?? `Rejected (${response.status})` } }),
+        );
+      }
+    }
+    window.dispatchEvent(new Event(FIELD_QUEUE_EVENT));
+    return sent;
+  })().finally(() => {
+    fieldFlushing = null;
+  });
+  return fieldFlushing;
 }

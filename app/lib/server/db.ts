@@ -133,11 +133,8 @@ CREATE TABLE IF NOT EXISTS report_templates (
   created_at TEXT,
   deleted_at TEXT
 );
-CREATE TABLE IF NOT EXISTS field_data (
-  spill_id TEXT PRIMARY KEY,
-  data_json TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
+-- Superseded by field_entries (it only ever held a browser-synced copy).
+DROP TABLE IF EXISTS field_data;
 CREATE TABLE IF NOT EXISTS field_entries (
   id TEXT PRIMARY KEY,
   spill_id TEXT NOT NULL REFERENCES spills(id),
@@ -695,44 +692,6 @@ export async function removeContact(client: PoolClient, contactId: number, actor
     if (cur.rows.length === 0) throw new Error("unknown contact id");
     await client.query("DELETE FROM contacts WHERE id = $1", [contactId]);
     await logLocked(client, null, "contact_removed", actor, { id: contactId, name: cur.rows[0].name });
-  });
-}
-
-// --- Field measurements + recovery (shared across devices) ---------------
-
-export async function getFieldData(
-  client: PoolClient,
-  spillId: string,
-): Promise<{ data: unknown; updated_at: string } | null> {
-  const r = await client.query("SELECT data_json, updated_at FROM field_data WHERE spill_id = $1", [spillId]);
-  if (r.rowCount === 0) return null;
-  return { data: JSON.parse(r.rows[0].data_json), updated_at: r.rows[0].updated_at };
-}
-
-/** Last write wins on updated_at; an older write is ignored and the stored copy returned. */
-export async function putFieldData(
-  client: PoolClient,
-  spillId: string,
-  data: unknown,
-  updatedAt: string,
-  actor: string,
-): Promise<{ data: unknown; updated_at: string }> {
-  return withAuditLock(client, async () => {
-    const cur = await client.query("SELECT data_json, updated_at FROM field_data WHERE spill_id = $1 FOR UPDATE", [spillId]);
-    if (cur.rowCount && cur.rows[0].updated_at >= updatedAt) {
-      return { data: JSON.parse(cur.rows[0].data_json), updated_at: cur.rows[0].updated_at };
-    }
-    await client.query(
-      `INSERT INTO field_data (spill_id, data_json, updated_at) VALUES ($1, $2, $3)
-       ON CONFLICT (spill_id) DO UPDATE SET data_json = EXCLUDED.data_json, updated_at = EXCLUDED.updated_at`,
-      [spillId, JSON.stringify(data), updatedAt],
-    );
-    const d = data as { measurements?: unknown[]; recovery?: unknown[] };
-    await logLocked(client, spillId, "field_data_updated", actor, {
-      measurements: d.measurements?.length ?? 0,
-      recovery: d.recovery?.length ?? 0,
-    });
-    return { data, updated_at: updatedAt };
   });
 }
 

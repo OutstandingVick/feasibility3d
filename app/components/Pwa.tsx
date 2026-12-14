@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Download, WifiOff, X } from "lucide-react";
-import { QUEUE_EVENT, flushQueue, listQueued } from "@/lib/offlineQueue";
+import { QUEUE_EVENT, flushQueue, listFieldOps, listQueued } from "@/lib/offlineQueue";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -67,7 +67,10 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   // answering even when Wi-Fi is off, but navigator.onLine is false then.
   useEffect(() => {
     let cancelled = false;
-    const refreshCount = () => listQueued().then((q) => setQueued(q.length)).catch(() => {});
+    const refreshCount = () =>
+      Promise.all([listQueued(), listFieldOps()])
+        .then(([q, f]) => setQueued(q.length + f.length))
+        .catch(() => {});
     const probe = async () => {
       try {
         const res = await fetch("/api/health", { cache: "no-store" });
@@ -137,7 +140,7 @@ export function PwaProvider({ children }: { children: ReactNode }) {
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
           <span>
             You&apos;re offline — showing saved data (read-only).
-            {queued > 0 && ` ${queued} evidence upload${queued === 1 ? "" : "s"} will send when you reconnect.`}
+            {queued > 0 && ` ${queued} queued change${queued === 1 ? "" : "s"} will send when you reconnect.`}
           </span>
         </div>
       )}

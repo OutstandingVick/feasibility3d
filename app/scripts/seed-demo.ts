@@ -17,7 +17,7 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 async function resetDemoData() {
   await withClient(async (client) => {
     await client.query(
-      "TRUNCATE spills, evidence, audit_log, contacts, written_reports, report_templates, field_data, field_entries RESTART IDENTITY",
+      "TRUNCATE spills, evidence, audit_log, contacts, written_reports, report_templates, field_entries RESTART IDENTITY",
     );
   });
 }

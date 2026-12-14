@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { formatNumber } from "@/lib/format";
 import { estimateLandVolume, RETENTION_L_PER_M3, RETENTION_SOURCE_NOTE, SOIL_LABELS, SOIL_TYPES, type SoilType } from "@/lib/quantify/land";
 import { APPEARANCE_CLASSES, BONN_THICKNESS, type AppearanceClass, type AreaUnit } from "@/lib/quantify/water";
 import { assumedBand, DEFAULT_SATELLITE_APPEARANCE, type AssumedAppearance } from "@/lib/quantify/satellite";
 import { MULTIPHASE_NOTE } from "@/lib/quantify/flowline";
 import { RECOVERY_METHOD_LABELS, type RecoveryMethod } from "@/lib/quantify/recovery";
-import { addMeasurement, addRecovery, removeRecovery, useSpillFieldData } from "@/lib/quantify/store";
+import { addMeasurement, addRecovery, useSpillFieldData } from "@/lib/quantify/store";
+import { RemoveEntryButton } from "@/components/RemoveEntryButton";
 
 type Kind = "water" | "land" | "satellite" | "flowline";
 
@@ -265,12 +266,13 @@ function RecoveryForm({ spillId }: { spillId: string }) {
       <h4 className="mb-3 text-xs font-medium uppercase tracking-[0.08em] text-muted">Recovery</h4>
       {recovery.length > 0 && (
         <ul className="mb-3 space-y-1 text-sm">
-          {recovery.map((r, i) => (
-            <li key={i} className="flex items-center justify-between gap-3 rounded-[8px] bg-surface2 px-3 py-1.5">
+          {recovery.map((r) => (
+            <li key={r.id} className="flex items-center justify-between gap-3 rounded-[8px] bg-surface2 px-3 py-1.5">
               <span className="tabular-nums text-text">
                 {formatNumber(r.recovered_bbl, 0)} bbl · {RECOVERY_METHOD_LABELS[r.method]} · {r.start_date}{r.end_date ? ` → ${r.end_date}` : ""}
+                {r.pending && <span className="ml-2 text-xs text-warn">not synced yet</span>}
               </span>
-              <button type="button" aria-label="Remove recovery entry" onClick={() => removeRecovery(spillId, i)} className="icon-btn h-7 w-7"><X className="h-3.5 w-3.5" /></button>
+              <RemoveEntryButton spillId={spillId} entryId={r.id} label="Remove recovery entry" />
             </li>
           ))}
         </ul>
