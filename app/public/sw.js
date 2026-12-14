@@ -9,7 +9,7 @@
  *   a network error. Evidence uploads are queued by the app (IndexedDB) and
  *   sent on reconnect; see app/lib/offlineQueue.ts.
  */
-const VERSION = "v4"; // v4: offline admin boundaries (/geo)
+const VERSION = "v5"; // v5: premium logo and icons
 const SHELL = `f3d-shell-${VERSION}`;
 const ASSETS = `f3d-assets-${VERSION}`;
 const API = "f3d-api"; // unversioned: survives app updates; cleared on logout

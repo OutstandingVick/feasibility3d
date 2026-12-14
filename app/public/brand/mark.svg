@@ -7,15 +7,15 @@
       <rect x="0" y="118" width="120" height="42" fill="white"/>
       <circle cx="60" cy="128" r="11" fill="black"/>
     </mask></defs>
-  <g transform="translate(125 293) scale(1.02)"><path mask="url(#bands)" fill="#1f3b2d" d="M60 4 C60 4 112 62 112 104 A52 52 0 0 1 8 104 C8 62 60 4 60 4 Z"/><circle cx="60" cy="128" r="6.5" fill="#d7f26b"/></g><g class="ring">
-    <ellipse cx="89.3" cy="312.3" rx="8.4" ry="7.0" transform="rotate(305 89.3 312.3)" fill="#1f3b2d"/>
-    <ellipse cx="155.5" cy="266.0" rx="9.9" ry="8.2" transform="rotate(345 155.5 266.0)" fill="#1f3b2d"/>
-    <ellipse cx="235.9" cy="273.1" rx="11.4" ry="9.5" transform="rotate(385 235.9 273.1)" fill="#1f3b2d"/>
-    <ellipse cx="292.9" cy="330.1" rx="12.9" ry="10.8" transform="rotate(425 292.9 330.1)" fill="#1f3b2d"/>
-    <ellipse cx="300.0" cy="410.5" rx="14.4" ry="12.0" transform="rotate(465 300.0 410.5)" fill="#1f3b2d"/>
-    <ellipse cx="253.7" cy="476.7" rx="15.9" ry="13.2" transform="rotate(505 253.7 476.7)" fill="#1f3b2d"/>
-    <ellipse cx="175.7" cy="497.6" rx="17.4" ry="14.5" transform="rotate(545 175.7 497.6)" fill="#1f3b2d"/>
-    <ellipse cx="102.6" cy="463.4" rx="18.9" ry="15.8" transform="rotate(585 102.6 463.4)" fill="#1f3b2d"/>
-    <ellipse cx="68.4" cy="390.3" rx="20.4" ry="17.0" transform="rotate(625 68.4 390.3)" fill="#1f3b2d"/>
+  <g transform="translate(125 293) scale(1.02)"><path mask="url(#bands)" fill="#161514" d="M60 4 C60 4 112 62 112 104 A52 52 0 0 1 8 104 C8 62 60 4 60 4 Z"/><circle cx="60" cy="128" r="6.5" fill="#a9ba78"/></g><g class="ring">
+    <ellipse cx="89.3" cy="312.3" rx="8.4" ry="7.0" transform="rotate(305 89.3 312.3)" fill="#161514"/>
+    <ellipse cx="155.5" cy="266.0" rx="9.9" ry="8.2" transform="rotate(345 155.5 266.0)" fill="#161514"/>
+    <ellipse cx="235.9" cy="273.1" rx="11.4" ry="9.5" transform="rotate(385 235.9 273.1)" fill="#161514"/>
+    <ellipse cx="292.9" cy="330.1" rx="12.9" ry="10.8" transform="rotate(425 292.9 330.1)" fill="#161514"/>
+    <ellipse cx="300.0" cy="410.5" rx="14.4" ry="12.0" transform="rotate(465 300.0 410.5)" fill="#161514"/>
+    <ellipse cx="253.7" cy="476.7" rx="15.9" ry="13.2" transform="rotate(505 253.7 476.7)" fill="#161514"/>
+    <ellipse cx="175.7" cy="497.6" rx="17.4" ry="14.5" transform="rotate(545 175.7 497.6)" fill="#161514"/>
+    <ellipse cx="102.6" cy="463.4" rx="18.9" ry="15.8" transform="rotate(585 102.6 463.4)" fill="#161514"/>
+    <ellipse cx="68.4" cy="390.3" rx="20.4" ry="17.0" transform="rotate(625 68.4 390.3)" fill="#161514"/>
   </g>
 </svg>
