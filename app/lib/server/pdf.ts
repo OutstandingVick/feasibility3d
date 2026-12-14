@@ -4,6 +4,8 @@
  * engine values use half-even and are never re-rounded here.
  */
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
+import fontkit from "@pdf-lib/fontkit";
+import { MARCELLUS_WOFF_BASE64 } from "./fonts/marcellus";
 import type { FieldEntry } from "../quantify/entries";
 import { quantificationSection, reportHash } from "../quantify/reportSection";
 import { ANALYSIS_HASH_LABEL, REPORT_HASH_LABEL } from "../types";
@@ -56,7 +58,10 @@ export class Report {
     normal: Awaited<ReturnType<PDFDocument["embedFont"]>>;
     bold: Awaited<ReturnType<PDFDocument["embedFont"]>>;
     serif: Awaited<ReturnType<PDFDocument["embedFont"]>>;
+    /** Fallback for headline text with a glyph Marcellus lacks. */
+    serifFallback: Awaited<ReturnType<PDFDocument["embedFont"]>>;
   };
+  private serifGlyphs: Set<number>;
   private fingerprint: string;
 
   private constructor(
@@ -70,6 +75,7 @@ export class Report {
     this.y = A4[1] - M;
     this.fonts = fonts;
     this.fingerprint = fingerprint;
+    this.serifGlyphs = new Set(fonts.serif.getCharacterSet());
   }
 
   static async create(fingerprint: string): Promise<Report> {
@@ -78,9 +84,12 @@ export class Report {
     doc.setAuthor("Feasibility3D");
     const normal = await doc.embedFont(StandardFonts.Helvetica);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-    const serif = await doc.embedFont(StandardFonts.TimesRoman);
+    doc.registerFontkit(fontkit);
+    // Marcellus, the app's headline face, for titles and headings.
+    const serif = await doc.embedFont(Buffer.from(MARCELLUS_WOFF_BASE64, "base64"), { subset: true });
+    const serifFallback = await doc.embedFont(StandardFonts.TimesRoman);
     const page = doc.addPage([A4[0], A4[1]]);
-    return new Report(doc, page, { normal, bold, serif }, fingerprint);
+    return new Report(doc, page, { normal, bold, serif, serifFallback }, fingerprint);
   }
 
   private ensureSpace(h: number) {
@@ -105,7 +114,14 @@ export class Report {
       x: M,
       y: this.y,
       size,
-      font: font === "bold" ? this.fonts.bold : font === "serif" ? this.fonts.serif : this.fonts.normal,
+      font:
+        font === "bold"
+          ? this.fonts.bold
+          : font === "serif"
+            ? [...safe].every((ch) => this.serifGlyphs.has(ch.codePointAt(0)!))
+              ? this.fonts.serif
+              : this.fonts.serifFallback
+            : this.fonts.normal,
       color,
     });
     this.y -= size + 4;

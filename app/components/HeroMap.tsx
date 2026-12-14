@@ -264,7 +264,7 @@ function ToolbarButton({
       aria-pressed={active}
       onClick={onClick}
       className={`flex h-12 w-12 items-center justify-center rounded-[10px] transition-colors ${
-        active ? "bg-text text-white" : "text-text hover:bg-surface2"
+        active ? "bg-primary text-text shadow-[inset_0_0_0_1px_var(--color-primary-dark)]" : "text-muted hover:bg-surface2 hover:text-text"
       }`}
     >
       {children}
