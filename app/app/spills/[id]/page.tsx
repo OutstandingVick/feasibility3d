@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ReconciledEstimate } from "@/components/ReconciledEstimate";
 import { useAdminArea } from "@/lib/useAdminArea";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -273,7 +274,7 @@ export default function SpillDetailPage() {
         {analysis && (
           <>
             {tab === "Overview" && <OverviewTab analysis={analysis} scenario={scenario} />}
-            {tab === "Quantification" && <QuantificationTab analysis={analysis} />}
+            {tab === "Quantification" && <QuantificationTab analysis={analysis} spillId={spill.id} />}
             {tab === "Impact" && <ImpactTab analysis={analysis} />}
             {tab === "Integrity" && <EvidenceTab analysis={analysis} />}
           </>
@@ -454,9 +455,18 @@ const QUANT_ROWS: { key: keyof Quantification; label: string; unit: string; note
   { key: "cross_check", label: "Cross-check method", unit: "", note: "Independent method used to validate the estimate." },
 ];
 
-function QuantificationTab({ analysis }: { analysis: AnalyzeResponse }) {
+function QuantificationTab({ analysis, spillId }: { analysis: AnalyzeResponse; spillId: string }) {
+  return (
+    <div className="flex flex-col gap-4">
+      <ReconciledEstimate spillId={spillId} analysis={analysis} />
+      <MeterQuantification analysis={analysis} />
+    </div>
+  );
+}
+
+function MeterQuantification({ analysis }: { analysis: AnalyzeResponse }) {
   const q = analysis.quantification;
-  if (!q) return <p className="text-sm text-muted">No quantification available.</p>;
+  if (!q) return <p className="text-sm text-muted">No meter-based quantification available.</p>;
   const quant = q;
 
   function renderValue(key: keyof Quantification): string {
