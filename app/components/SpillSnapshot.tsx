@@ -67,6 +67,7 @@ export function SpillSnapshot({ analysis, scenario, spillId, evidence }: SpillSn
       <div className="mt-3 -mx-5 flex items-center justify-center gap-3 overflow-hidden py-1">
         <div className="relative h-[120px] w-[140px] shrink-0 overflow-hidden rounded-[14px]">
           {centerSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element -- map tile URL built at runtime; next/image adds nothing here
             <img src={centerSrc} alt="Spill" className="h-full w-full object-cover" />
           ) : (
             <div className="h-full w-full bg-surface2" />

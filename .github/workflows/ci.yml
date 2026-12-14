@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5435:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5435/feasibility3d
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5435/feasibility3d_test
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Create the app database
+        run: PGPASSWORD=postgres psql -h localhost -p 5435 -U postgres -c "CREATE DATABASE feasibility3d"
+      - name: Type-check
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npm run lint -- --max-warnings 0
+      - name: Tests
+        run: npm test
+      - name: Seed the demo spill
+        run: npm run demo:seed
+      - name: Build (offline demo mode)
+        run: npm run build
+        env:
+          NEXT_PUBLIC_OFFLINE: "1"
+          NEXT_PUBLIC_DEMO: "1"
+      - name: Install Chromium for the smoke test
+        run: npx playwright install --with-deps chromium
+      - name: Offline smoke test
+        env:
+          NEXT_PUBLIC_OFFLINE: "1"
+          NEXT_PUBLIC_DEMO: "1"
+        run: |
+          npx next start -p 4000 > /tmp/next.log 2>&1 &
+          for i in $(seq 1 60); do curl -fs http://localhost:4000/api/health >/dev/null && break; sleep 1; done
+          node scripts/check-offline.mjs
+      - name: Server log on failure
+        if: failure()
+        run: tail -100 /tmp/next.log || true

@@ -62,14 +62,12 @@ async function url(label, href, pg = "dashboard") {
   try {
     const r = await page.evaluate(async (u) => {
       try { const x = await fetch(u); return { s: x.status, ct: x.headers.get("content-type") || "" }; }
-      catch (e) { return { s: 0, ct: "" }; }
+      catch { return { s: 0, ct: "" }; }
     }, href);
     if (r.s !== 200 || !/pdf|octet|json/.test(r.ct)) { status = "ERROR"; note = `${r.s} ${r.ct}`; }
   } catch (e) { status = "ERROR"; note = String(e).slice(0, 50); }
   record(pg, label, status, note);
 }
-
-const esc = () => page.keyboard.press("Escape");
 
 try {
   // ===== DASHBOARD =====

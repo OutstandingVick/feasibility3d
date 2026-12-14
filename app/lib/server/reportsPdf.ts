@@ -31,7 +31,7 @@ export async function buildReport(
     const entries = await listFieldEntries(client, params.spill_id ?? "");
     return spillReport(spill.analysis as AnalyzeResponse, scenario, params.spill_id, entries);
   }
-  if (type === "compliance") return buildCompliance(client, scenario);
+  if (type === "compliance") return buildCompliance(client);
   if (type === "audit") return buildAudit(client, params.spill_id ?? "");
   if (type === "period") return buildPeriod(client, params.from ?? "", params.to ?? "");
   if (type === "form-a") {
@@ -43,7 +43,7 @@ export async function buildReport(
   return spillReport((await getSpill(client, params.spill_id ?? ""))?.analysis as AnalyzeResponse, scenario, params.spill_id, entries);
 }
 
-async function buildCompliance(client: PoolClient, scenario: Scenario): Promise<Buffer> {
+async function buildCompliance(client: PoolClient): Promise<Buffer> {
   const spills = await listSpills(client);
   const r = await Report.create("compliance");
   r.title("FEASIBILITY3D — Compliance Status Report");
