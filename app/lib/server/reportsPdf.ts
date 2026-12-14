@@ -7,6 +7,7 @@ import type { PoolClient } from "pg";
 import type { Scenario } from "../engine/types";
 import { formAStatus, getSpill, listFieldEntries, listSpills } from "./db";
 import { fmtInt, fmtNum, fmtUtc, Report } from "./pdf";
+import { answerKey } from "./answerKey";
 import { spillReport } from "./pdf";
 import type { AnalyzeResponse } from "../engine/report";
 
@@ -29,7 +30,7 @@ export async function buildReport(
     const spill = await getSpill(client, params.spill_id ?? "");
     if (!spill?.analysis) throw Object.assign(new Error("spill_id is required"), { status: 400 });
     const entries = await listFieldEntries(client, params.spill_id ?? "");
-    return spillReport(spill.analysis as AnalyzeResponse, scenario, params.spill_id, entries, { source: spill.source, nosdra: spill.nosdra });
+    return spillReport(spill.analysis as AnalyzeResponse, scenario, params.spill_id, entries, { source: spill.source, nosdra: spill.nosdra }, await answerKey(client, params.spill_id ?? ""));
   }
   if (type === "compliance") return buildCompliance(client);
   if (type === "audit") return buildAudit(client, params.spill_id ?? "");
@@ -41,7 +42,7 @@ export async function buildReport(
   }
   const entries = await listFieldEntries(client, params.spill_id ?? "");
   const sp = await getSpill(client, params.spill_id ?? "");
-  return spillReport(sp?.analysis as AnalyzeResponse, scenario, params.spill_id, entries, sp ? { source: sp.source, nosdra: sp.nosdra } : null);
+  return spillReport(sp?.analysis as AnalyzeResponse, scenario, params.spill_id, entries, sp ? { source: sp.source, nosdra: sp.nosdra } : null, sp ? await answerKey(client, params.spill_id ?? "") : null);
 }
 
 async function buildCompliance(client: PoolClient): Promise<Buffer> {

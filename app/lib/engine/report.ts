@@ -63,7 +63,20 @@ export function hashInput(response: AnalyzeResponse): Record<string, unknown> {
   return out;
 }
 
-export function analyze(readingsCsv: string, scenario: Scenario): AnalyzeResponse {
+/**
+ * The scenario as the analyser may see it: the answer key (true leak position,
+ * hole size, start time and volume) is removed, so a simulated test stays blind.
+ */
+export function blindScenario(scenario: Scenario): Scenario {
+  const { ground_truth, leak, pass_criteria, ...rest } = scenario as Scenario & Record<string, unknown>;
+  const timeline = { ...(rest.timeline as Record<string, unknown>) };
+  delete timeline.leak_start;
+  delete timeline.shut_in_after_jiv;
+  return { ...rest, timeline } as unknown as Scenario;
+}
+
+export function analyze(readingsCsv: string, fullScenario: Scenario): AnalyzeResponse {
+  const scenario = blindScenario(fullScenario);
   const rows = parseReadings(readingsCsv);
   const detection = detect(rows);
   const location = locateLeak(rows, detection, scenario);

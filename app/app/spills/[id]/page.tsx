@@ -6,6 +6,7 @@ import { AddFieldMeasurement } from "@/components/AddFieldMeasurement";
 import { RemovedEntries } from "@/components/RemovedEntries";
 import { SourceBadge } from "@/components/SourceBadge";
 import { NosdraComparison } from "@/components/NosdraComparison";
+import { AnswerKeyCard } from "@/components/AnswerKeyCard";
 import { useAdminArea } from "@/lib/useAdminArea";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -233,6 +234,7 @@ export default function SpillDetailPage() {
       </div>
 
       <NosdraComparison spill={spill} analysis={analysis} />
+      {spill.source === "simulated" && analysis?.quantification && <AnswerKeyCard spillId={spill.id} />}
 
       {dialogOpen && NEXT[spill.status] && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">

@@ -138,7 +138,9 @@ function SpillsTable() {
                 </td>
                 <td className="px-5 py-4 text-text">{spill.pipeline_id}</td>
                 <td className="px-5 py-4 tabular-nums text-text">
-                  {spill.volume_bbl != null ? formatBbl(spill.volume_bbl) : "—"}
+                  {spill.volume_bbl == null ? "—" : spill.nosdra ? (
+                    <span data-calibrated>~{formatBbl(spill.volume_bbl)} <span className="text-xs text-muted">(calibrated)</span></span>
+                  ) : formatBbl(spill.volume_bbl)}
                 </td>
                 <td className="px-5 py-4 tabular-nums text-text">
                   {spill.source === "nosdra" ? `${spill.nosdra?.lga ?? ""} LGA` : spill.location_m != null ? formatKm(spill.location_m) : "—"}

@@ -328,3 +328,16 @@ export function deleteReportTemplate(id: number): Promise<{ id: number; deleted:
   return send(`/reports/templates/${id}`, "DELETE");
 }
 
+
+export interface AnswerKey {
+  label: string;
+  location: { true_m: number; estimated_m: number; difference_m: number; uncertainty_m: number };
+  volume: { true_m3: number; estimated_m3: number; difference_pct: number };
+  hole: { true_mm: number; estimated_mm: number; difference_mm: number };
+  timing: { true_start: string; estimated_start: string; detected_at: string; detection_delay_min: number; start_error_min: number };
+}
+
+/** Test answer key (simulated spills only). */
+export function getAnswerKey(spillId: string): Promise<AnswerKey> {
+  return request<AnswerKey>(`/spills/${encodeURIComponent(spillId)}/answer-key`);
+}

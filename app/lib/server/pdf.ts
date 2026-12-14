@@ -6,6 +6,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { NosdraInfo } from "../types";
+import type { AnswerKey } from "./answerKey";
 import { MARCELLUS_WOFF_BASE64 } from "./fonts/marcellus";
 import type { FieldEntry } from "../quantify/entries";
 import { quantificationSection, reportHash } from "../quantify/reportSection";
@@ -220,6 +221,7 @@ export async function spillReport(
   spillId = "SPL-0001",
   fieldEntries: FieldEntry[] = [],
   source?: { source: string; nosdra: NosdraInfo | null } | null,
+  answer?: AnswerKey | null,
 ): Promise<Buffer> {
   const analysisHash = response.report?.report_hash ?? "";
   const fullHash = reportHash(analysisHash, fieldEntries);
@@ -385,6 +387,19 @@ export async function spillReport(
     r.spacer();
   }
   r.text("Re-running feasibility3d-method v0.1 on the same input reproduces the analysis hash exactly.", 8, C.muted);
+
+  if (answer) {
+    // Appendix: read from the scenario after the analysis was stored; not part of any hash.
+    r.spacer();
+    r.heading("Appendix: Test validation");
+    r.text(answer.label, 9, C.slate, "bold");
+    const sign = (x: number) => (x > 0 ? "+" : "");
+    r.kv("Leak location", `true ${fmtInt(answer.location.true_m)} m · estimated ${fmtInt(answer.location.estimated_m)} m (±${fmtInt(answer.location.uncertainty_m)} m) · off by ${fmtInt(answer.location.difference_m)} m`);
+    r.kv("Volume released", `true ${fmtNum(answer.volume.true_m3)} m³ · estimated ${fmtNum(answer.volume.estimated_m3)} m³ · ${sign(answer.volume.difference_pct)}${fmtNum(answer.volume.difference_pct, 2)}%`);
+    r.kv("Hole size", `true ${fmtNum(answer.hole.true_mm)} mm · estimated ${fmtNum(answer.hole.estimated_mm)} mm equivalent · ${sign(answer.hole.difference_mm)}${fmtNum(answer.hole.difference_mm)} mm`);
+    r.kv("Leak start vs detection", `true start ${fmtUtc(answer.timing.true_start)} · detected ${fmtUtc(answer.timing.detected_at)} (${answer.timing.detection_delay_min} min) · estimated start off by ${answer.timing.start_error_min} min`);
+    r.text("The answer key is not included in the analysis hash or the report hash.", 8, C.muted);
+  }
 
   return r.finish();
 }

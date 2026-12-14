@@ -67,12 +67,23 @@ try {
     if (!ok) broken.push(`satellite image failed to load (src ${await satImg.first().getAttribute("src")})`);
   }
 
+  // SPL-0001 only: reveal the test answer key.
+  await page.goto(`${BASE}/spills/SPL-0001`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Reveal test answer" }).click().catch(() => broken.push("SPL-0001: no Reveal test answer button"));
+  await page.locator("[data-diff=volume]").waitFor({ timeout: 10000 }).catch(() => broken.push("SPL-0001: answer key not shown"));
+
+  // Spills list: calibrated spills say so.
+  await page.goto(`${BASE}/spills`, { waitUntil: "networkidle" });
+  const calibrated = await page.locator("[data-calibrated]").count();
+  if (calibrated !== 4) broken.push(`spills list: ${calibrated} calibrated volumes (expected 4)`);
+
   // Every demo spill page renders (with its source badge) and its tabs open.
   for (const id of ["SPL-0002", "SPL-0003", "SPL-0004", "SPL-0005"]) {
     await page.goto(`${BASE}/spills/${id}`, { waitUntil: "networkidle" });
     const badge = await page.locator("[data-source]").first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false);
     if (!badge) broken.push(`${id}: no source badge`);
     if (!(await page.locator("[data-nosdra-comparison]").count())) broken.push(`${id}: no NOSDRA comparison`);
+    if (await page.locator("[data-answer-key]").count()) broken.push(`${id}: answer key shown on a non-simulated spill`);
     for (const tab of ["Quantification", "Impact", "Integrity", "Overview"]) {
       await page.getByRole("button", { name: tab, exact: true }).click().catch(() => {});
       await page.waitForTimeout(200);

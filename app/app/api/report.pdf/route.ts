@@ -3,6 +3,7 @@ import { readingsCsv, scenario } from "@/lib/engine/load";
 import { analyze } from "@/lib/engine/report";
 import { ensureSchema, getSpill, listFieldEntries, recordReport, withClient } from "@/lib/server/db";
 import { spillHashes } from "@/lib/server/hashes";
+import { answerKey } from "@/lib/server/answerKey";
 import type { FieldEntry } from "@/lib/quantify/entries";
 import { spillReport } from "@/lib/server/pdf";
 import type { AnalyzeResponse } from "@/lib/engine/report";
@@ -17,6 +18,7 @@ export async function GET(req: NextRequest) {
   let response: AnalyzeResponse;
   let entries: FieldEntry[] = [];
   let source: Parameters<typeof spillReport>[4] = null;
+  let answer: Parameters<typeof spillReport>[5] = null;
   if (spillId) {
     const spill = await withClient((c) => getSpill(c, spillId));
     if (!spill?.analysis) {
@@ -25,10 +27,11 @@ export async function GET(req: NextRequest) {
     response = spill.analysis as AnalyzeResponse;
     entries = await withClient((c) => listFieldEntries(c, spillId));
     source = { source: spill.source, nosdra: spill.nosdra };
+    answer = await withClient((c) => answerKey(c, spillId));
   } else {
     response = analyze(readingsCsv, scenario);
   }
-  const pdf = await spillReport(response, scenario, spillId ?? undefined, entries, source);
+  const pdf = await spillReport(response, scenario, spillId ?? undefined, entries, source, answer);
   if (spillId) {
     // Keep what was issued: the PDF and the hashes it printed, so Verify can compare later.
     await withClient(async (c) =>
