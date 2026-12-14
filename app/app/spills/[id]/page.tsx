@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ReconciledEstimate } from "@/components/ReconciledEstimate";
+import { AddFieldMeasurement } from "@/components/AddFieldMeasurement";
 import { useAdminArea } from "@/lib/useAdminArea";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -459,6 +460,11 @@ function QuantificationTab({ analysis, spillId }: { analysis: AnalyzeResponse; s
   return (
     <div className="flex flex-col gap-4">
       <ReconciledEstimate spillId={spillId} analysis={analysis} />
+      <AddFieldMeasurement
+        spillId={spillId}
+        isFlowline={analysis.leak?.pipeline_type === "flow_line"}
+        reportedVolumeM3={analysis.quantification?.volume_m3 ?? null}
+      />
       <MeterQuantification analysis={analysis} />
     </div>
   );
