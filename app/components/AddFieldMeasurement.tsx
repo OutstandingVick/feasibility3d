@@ -10,6 +10,7 @@ import { MULTIPHASE_NOTE } from "@/lib/quantify/flowline";
 import { RECOVERY_METHOD_LABELS, type RecoveryMethod } from "@/lib/quantify/recovery";
 import { addMeasurement, addRecovery, useSpillFieldData } from "@/lib/quantify/store";
 import { RemoveEntryButton } from "@/components/RemoveEntryButton";
+import { EditEntryButton } from "@/components/EditEntryButton";
 
 type Kind = "water" | "land" | "satellite" | "flowline";
 
@@ -272,7 +273,10 @@ function RecoveryForm({ spillId }: { spillId: string }) {
                 {formatNumber(r.recovered_bbl, 0)} bbl · {RECOVERY_METHOD_LABELS[r.method]} · {r.start_date}{r.end_date ? ` → ${r.end_date}` : ""}
                 {r.pending && <span className="ml-2 text-xs text-warn">not synced yet</span>}
               </span>
-              <RemoveEntryButton spillId={spillId} entryId={r.id} label="Remove recovery entry" />
+              <span className="flex flex-wrap items-start justify-end gap-1">
+                <EditEntryButton spillId={spillId} entryId={r.id} label="Correct recovery entry" />
+                <RemoveEntryButton spillId={spillId} entryId={r.id} label="Remove recovery entry" />
+              </span>
             </li>
           ))}
         </ul>

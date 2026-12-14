@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ReconciledEstimate } from "@/components/ReconciledEstimate";
 import { AddFieldMeasurement } from "@/components/AddFieldMeasurement";
+import { RemovedEntries } from "@/components/RemovedEntries";
 import { useAdminArea } from "@/lib/useAdminArea";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -466,6 +467,7 @@ function QuantificationTab({ analysis, spillId }: { analysis: AnalyzeResponse; s
         isFlowline={analysis.leak?.pipeline_type === "flow_line"}
         reportedVolumeM3={analysis.quantification?.volume_m3 ?? null}
       />
+      <RemovedEntries spillId={spillId} />
       <MeterQuantification analysis={analysis} />
     </div>
   );
@@ -812,7 +814,25 @@ const ACTION_LABELS: Record<string, string> = {
   form_a_filed: "Form A filed",
   contact_added: "Contact added",
   contact_removed: "Contact removed",
+  field_entry_created: "Field entry added",
+  field_entry_deleted: "Field entry removed",
+  report_generated: "Report issued",
 };
+
+const ENTRY_KIND: Record<string, string> = {
+  water: "Water surface", land: "Land soil", satellite: "Satellite", flowline: "Flowline", recovery: "Recovery",
+};
+
+/** Short "key value" list of an entry's top-level numbers and dates. */
+function entryValues(v: Record<string, unknown> | undefined): string {
+  if (!v) return "";
+  if (Array.isArray(v.areas)) return `${v.areas.length} area(s)`;
+  return Object.entries(v)
+    .filter(([, x]) => typeof x === "number" || (typeof x === "string" && x.length <= 24))
+    .slice(0, 4)
+    .map(([k, x]) => `${k.replace(/_/g, " ")} ${x}`)
+    .join(", ");
+}
 
 function summarizeDetail(entry: AuditEntry): string {
   try {
@@ -823,6 +843,17 @@ function summarizeDetail(entry: AuditEntry): string {
     if (entry.action === "form_a_filed") return `${d.reference ?? ""}${d.late ? " · late" : ""}`;
     if (entry.action === "contact_added") return d.name ?? "";
     if (entry.action === "contact_removed") return d.name ?? "";
+    if (entry.action === "field_entry_created") {
+      const what = `${ENTRY_KIND[d.kind] ?? d.kind}: ${entryValues(d.values)}`;
+      return d.replaces ? `${what} · corrects ${String(d.replaces).slice(0, 8)}` : what;
+    }
+    if (entry.action === "field_entry_deleted") {
+      return `${ENTRY_KIND[d.kind] ?? d.kind} ${String(d.id).slice(0, 8)} · reason: ${d.reason ?? ""}${d.corrected_by ? " · corrected" : ""}`;
+    }
+    if (entry.action === "report_generated") {
+      const h = d.hashes?.report_hash ?? d.hashes?.analysis_hash;
+      return `${d.type ?? "report"}${h ? ` · ${shortHash(h)}` : ""}`;
+    }
     return d.pipeline_id ?? "";
   } catch {
     return entry.detail_json ?? "";

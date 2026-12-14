@@ -9,6 +9,7 @@ import { summariseRecovery } from "@/lib/quantify/recovery";
 import { methodResults, type ListedResult } from "@/lib/quantify/results";
 import { useSpillFieldData } from "@/lib/quantify/store";
 import { RemoveEntryButton } from "@/components/RemoveEntryButton";
+import { EditEntryButton } from "@/components/EditEntryButton";
 import { RecoveryBar } from "@/components/RecoveryBar";
 import type { AnalyzeResponse } from "@/lib/types";
 
@@ -83,7 +84,8 @@ export function ReconciledEstimate({ spillId, analysis }: { spillId: string; ana
                   </td>
                   <td className="py-2.5 text-right">
                     {measurementId && (
-                      <div className="flex justify-end">
+                      <div className="flex flex-wrap items-start justify-end gap-1">
+                        <EditEntryButton spillId={spillId} entryId={measurementId} label={`Correct ${METHOD_LABELS[m.id]} measurement`} />
                         <RemoveEntryButton spillId={spillId} entryId={measurementId} label={`Remove ${METHOD_LABELS[m.id]} measurement`} />
                       </div>
                     )}

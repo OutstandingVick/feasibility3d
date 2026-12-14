@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Download, WifiOff, X } from "lucide-react";
-import { QUEUE_EVENT, flushQueue, listFieldOps, listQueued } from "@/lib/offlineQueue";
+import { FIELD_REJECTED_EVENT, QUEUE_EVENT, flushQueue, listFieldOps, listQueued } from "@/lib/offlineQueue";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -44,6 +44,17 @@ export function PwaProvider({ children }: { children: ReactNode }) {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [ios, setIos] = useState(false);
   const [showIosHelp, setShowIosHelp] = useState(false);
+  const [rejected, setRejected] = useState<{ id: string; op: string; spillId: string; message: string }[]>([]);
+
+  // Queued field changes the server refused (e.g. not allowed): tell the user instead of dropping them silently.
+  useEffect(() => {
+    const onRejected = (e: Event) => {
+      const d = (e as CustomEvent).detail as { id: string; op: string; spillId: string; message: string };
+      setRejected((r) => [...r.filter((x) => x.id !== d.id), d]);
+    };
+    window.addEventListener(FIELD_REJECTED_EVENT, onRejected);
+    return () => window.removeEventListener(FIELD_REJECTED_EVENT, onRejected);
+  }, []);
 
   // Service worker.
   useEffect(() => {
@@ -132,6 +143,25 @@ export function PwaProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={{ online, queued, installMode, install }}>
+      {rejected.length > 0 && (
+        <div role="alert" className="fixed bottom-4 right-4 z-[1001] w-[22rem] max-w-[calc(100vw-2rem)] rounded-[16px] border border-danger/40 bg-surface p-4 text-sm shadow-lg">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-medium text-danger">
+              {rejected.length === 1 ? "A change wasn't saved" : `${rejected.length} changes weren't saved`}
+            </p>
+            <button type="button" onClick={() => setRejected([])} className="text-xs text-muted hover:text-text">
+              Dismiss
+            </button>
+          </div>
+          <ul className="mt-2 space-y-1 text-xs text-text">
+            {rejected.map((r) => (
+              <li key={r.id}>
+                {r.spillId} · {r.op === "create" ? "new entry" : r.op === "correct" ? "correction" : "removal"}: {r.message}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!online && (
         <div
           role="status"
