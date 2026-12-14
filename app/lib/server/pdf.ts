@@ -248,6 +248,7 @@ export async function spillReport(
   const leak = response.leak!;
   const q = response.quantification;
   const qs = quantificationSection(response as unknown as Parameters<typeof quantificationSection>[0], fieldEntries);
+  const calibratedSpill = !!source?.nosdra;
 
   if (source?.nosdra) {
     const n = source.nosdra;
@@ -273,7 +274,7 @@ export async function spillReport(
 
   // Summary box (four columns, rendered as stacked labels).
   r.heading("Summary");
-  const calibrated = !!source?.nosdra && !!qs.combined;
+  const calibrated = calibratedSpill && !!qs.combined;
   r.kv(
     "Volume released",
     calibrated
@@ -318,13 +319,20 @@ export async function spillReport(
     r.text(`${row.method} · ${row.confidence} confidence`, 8.5, C.slate, "bold");
     if (row.inputs) r.text(`Inputs: ${row.inputs}`, 8, C.muted);
     r.text(
-      `Range ${vol(row.low_m3)} – ${vol(row.high_m3)} m³ · best ${vol(row.best_m3)} m³ (${fmtInt(row.best_bbl)} bbl)`,
+      calibratedSpill
+        ? `Range ${vol(row.low_m3)} – ${vol(row.high_m3)} m³ (${fmtInt(row.low_m3 * 6.28981)} – ${fmtInt(row.high_m3 * 6.28981)} bbl) · calibrated to NOSDRA's reported volume`
+        : `Range ${vol(row.low_m3)} – ${vol(row.high_m3)} m³ · best ${vol(row.best_m3)} m³ (${fmtInt(row.best_bbl)} bbl)`,
       8.5,
       C.body,
     );
   }
   r.spacer(4);
-  if (qs.combined) {
+  if (qs.combined && calibratedSpill) {
+    r.kv(
+      "Range under the stated assumptions",
+      `${fmtInt(qs.combined.low_m3 * 6.28981)} – ${fmtInt(qs.combined.high_m3 * 6.28981)} bbl · ${qs.combined.method} · calibrated to NOSDRA's reported volume`,
+    );
+  } else if (qs.combined) {
     r.kv(
       "Reconciled best estimate",
       `${fmtNum(qs.combined.best_m3)} m³ (${fmtInt(qs.combined.best_bbl)} bbl) · ${qs.combined.method}, highest confidence`,

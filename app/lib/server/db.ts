@@ -436,7 +436,15 @@ export async function getSpill(client: PoolClient, spillId: string): Promise<any
   item.analysis = item.analysis_json ? JSON.parse(item.analysis_json) : null;
   item.nosdra = item.nosdra_json ? JSON.parse(item.nosdra_json) : null;
   // The spill's own route (from its stored scenario), not the bundled demo one.
-  item.route_lonlat = item.scenario_json ? JSON.parse(item.scenario_json).pipeline?.route_lonlat ?? null : null;
+  const sc = item.scenario_json ? JSON.parse(item.scenario_json) : null;
+  item.route_lonlat = sc?.pipeline?.route_lonlat ?? null;
+  // The spill's own pipeline (from its stored scenario); record-only spills have no length or diameter.
+  item.pipeline_info = {
+    type: sc?.pipeline?.type ?? item.analysis?.leak?.pipeline_type ?? null,
+    length_m: sc?.pipeline?.length_m ?? null,
+    inner_diameter_m: sc?.pipeline?.inner_diameter_m ?? null,
+    fluid: sc?.fluid?.name ?? "crude oil",
+  };
   delete item.analysis_json;
   delete item.nosdra_json;
   delete item.readings_csv;

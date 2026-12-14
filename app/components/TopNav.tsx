@@ -1,7 +1,9 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { getSpill } from "@/lib/api";
+import type { SpillDetail } from "@/lib/types";
 import { Menu, Search, Settings, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useAnalysis } from "@/components/AnalysisProvider";
@@ -77,8 +79,33 @@ function SearchField() {
   );
 }
 
+const TYPE_LABEL: Record<string, string> = { trunk_line: "Trunk line", flow_line: "Flow line", wellhead: "Wellhead" };
+
+/** On a spill page, the chips describe that spill; elsewhere, the dashboard's spill. */
+function useCurrentSpill(): SpillDetail | null {
+  const pathname = usePathname();
+  const id = /^\/spills\/([^/]+)/.exec(pathname ?? "")?.[1] ?? null;
+  const [spill, setSpill] = useState<SpillDetail | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    getSpill(decodeURIComponent(id)).then((s) => alive && setSpill(s)).catch(() => alive && setSpill(null));
+    return () => {
+      alive = false;
+    };
+  }, [id]);
+  return id && spill?.id === decodeURIComponent(id) ? spill : null;
+}
+
 export function TopNav() {
-  const { analysis, scenario, error } = useAnalysis();
+  const { analysis: dashboard, scenario, error } = useAnalysis();
+  const current = useCurrentSpill();
+  const analysis = current?.analysis ?? dashboard;
+  const pipelineLabel = current
+    ? `${current.pipeline_id} / ${TYPE_LABEL[current.analysis?.leak?.pipeline_type ?? ""] ?? "—"}`
+    : scenario?.pipeline
+      ? `${scenario.pipeline.id} / ${TYPE_LABEL[scenario.pipeline.type] ?? "Flow line"}`
+      : "—";
 
   return (
     <header className="mb-6 flex items-center gap-3">
@@ -110,11 +137,7 @@ export function TopNav() {
             <InfoChip
               className="hidden min-[1440px]:flex"
               label="Pipeline"
-              value={
-                scenario?.pipeline
-                  ? `${scenario.pipeline.id} / ${scenario.pipeline.type === "trunk_line" ? "Trunk line" : "Flow line"}`
-                  : "—"
-              }
+              value={pipelineLabel}
             />
           )}
         </div>

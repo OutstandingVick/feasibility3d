@@ -1,7 +1,7 @@
 /** Record the demo spills (SPL-0001…0005) into an empty spills table. */
 import { DEMO_SPILLS } from "./spills";
 import {
-  createFieldEntry, listFieldEntries, saveAnalysis, setSpillSource, setSpillVolume, setStatus, withClient,
+  createFieldEntry, fileFormA, listFieldEntries, saveAnalysis, setSpillSource, setSpillVolume, setStatus, withClient,
 } from "../server/db";
 import { methodResults } from "../quantify/results";
 import { reconcile } from "../quantify/reconcile";
@@ -16,6 +16,11 @@ export async function seedDemoSpills(): Promise<string[]> {
       const id = await saveAnalysis(client, response, "demo-regulator", d.inputs ?? undefined);
       if (id !== d.expectedId) throw new Error(`expected ${d.expectedId}, got ${id}`);
       await setSpillSource(client, id, d.source, d.nosdra);
+      if (d.nosdra) {
+        // NOSDRA holds the report, so notification happened; the exact filing time is not in the record,
+        // so it is recorded at the incident time with the NOSDRA ID as the reference.
+        await fileFormA(client, id, "demo-regulator", `NOSDRA ${d.nosdra.nosdra_id}`, response.leak?.detected_at ?? null);
+      }
       for (const e of d.entries) await createFieldEntry(client, id, e, "regulator");
       for (const s of FLOW.slice(1, FLOW.indexOf(d.status) + 1)) await setStatus(client, id, s, "demo-regulator");
       if (!response.quantification) {

@@ -125,6 +125,8 @@ async function buildPeriod(client: PoolClient, from: string, to: string): Promis
   return r.finish();
 }
 
+const TYPE_LABEL: Record<string, string> = { trunk_line: "Trunk line", flow_line: "Flow line", wellhead: "Wellhead" };
+
 export async function buildFormA(spill: any, scenario: Scenario): Promise<Buffer> {
   const analysis = spill.analysis ?? {};
   const leak = analysis.leak ?? {};
@@ -136,26 +138,37 @@ export async function buildFormA(spill: any, scenario: Scenario): Promise<Buffer
   r.spacer();
   r.heading("1 · Facility / asset");
   r.kv("Pipeline id", spill.pipeline_id);
-  r.kv("Pipeline type", scenario.pipeline.type === "trunk_line" ? "Trunk line" : "Flow line");
-  r.kv("Fluid", scenario.fluid.name);
+  const info = spill.pipeline_info ?? { type: scenario.pipeline.type, fluid: scenario.fluid.name };
+  r.kv("Pipeline type", TYPE_LABEL[info.type] ?? "—");
+  r.kv("Fluid", info.fluid ?? "crude oil");
   r.heading("2 · Incident");
   r.kv("Spill began", fmtUtc(leak.estimated_start));
   r.kv("Detected", fmtUtc(leak.detected_at));
   r.kv("Line shut in", fmtUtc(leak.shut_in_at));
   r.kv("Notification deadline", fmtUtc(deadline(leak.detected_at ?? null, 24)));
   r.heading("3 · Location");
-  r.kv("KM along pipeline", leak.location_m != null ? `KM ${fmtNum(leak.location_m / 1000, 2)}` : "—");
+  const metered = !!analysis.quantification;
+  r.kv("KM along pipeline", metered && leak.location_m != null ? `KM ${fmtNum(leak.location_m / 1000, 2)}` : "Not applicable: NOSDRA coordinates");
   r.kv("Coordinates (lat, lon)", `${lat != null ? fmtNum(lat, 5) : "—"}, ${lon != null ? fmtNum(lon, 5) : "—"}`);
   r.kv("Terrain", leak.terrain ?? "");
-  r.kv("Uncertainty", `±${fmtInt(leak.location_uncertainty_m ?? 0)} m`);
+  if (metered) r.kv("Uncertainty", `±${fmtInt(leak.location_uncertainty_m ?? 0)} m`);
   r.heading("4 · Estimated quantity");
-  r.kv("Volume", `${fmtInt(quant.volume_bbl ?? 0)} bbl (${fmtNum(quant.volume_m3 ?? 0)} m³)`);
-  r.kv("Range", `${fmtNum(quant.volume_range_m3?.[0] ?? 0)} – ${fmtNum(quant.volume_range_m3?.[1] ?? 0)} m³`);
-  r.kv("Uncertainty", `±${quant.uncertainty_pct ?? 0}%`);
+  if (metered) {
+    r.kv("Volume", `${fmtInt(quant.volume_bbl ?? 0)} bbl (${fmtNum(quant.volume_m3 ?? 0)} m³)`);
+    r.kv("Range", `${fmtNum(quant.volume_range_m3?.[0] ?? 0)} – ${fmtNum(quant.volume_range_m3?.[1] ?? 0)} m³`);
+    r.kv("Uncertainty", `±${quant.uncertainty_pct ?? 0}%`);
+  } else if (spill.volume_m3 != null) {
+    const u = spill.uncertainty_pct ?? 0;
+    r.kv("Volume", `~${fmtInt(spill.volume_bbl ?? 0)} bbl (calibrated to NOSDRA's reported volume)`);
+    r.kv("Range", `${fmtNum(spill.volume_m3 * (1 - u / 100))} – ${fmtNum(spill.volume_m3 * (1 + u / 100))} m³ (±${u}%)`);
+  } else {
+    r.kv("Volume", "Not yet estimated");
+  }
+  if (spill.nosdra) r.text("Volume calibrated to NOSDRA's reported figure; field team to confirm the assumptions.", 8);
   r.heading("5 · Cause");
-  r.text("Under investigation — to be established at JIV");
+  r.text(spill.nosdra?.cause ?? "Under investigation — to be established at JIV");
   r.heading("6 · Immediate actions");
-  r.text(`Line shut in at ${fmtUtc(leak.shut_in_at)}`);
+  r.text(leak.shut_in_at ? `Line shut in at ${fmtUtc(leak.shut_in_at)}` : "Not recorded");
   r.heading("7 · Integrity");
   r.kv("Report hash", analysis.report?.report_hash ?? "");
   r.text("DRAFT — verify against the official NOSDRA/NUPRC Form A template before submission.", 8);

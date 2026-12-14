@@ -149,18 +149,19 @@ export async function prefill(
   const leak = analysis.leak ?? {};
   const quant = analysis.quantification ?? {};
   const impact = analysis.impact ?? {};
-  const pipeline = scenario.pipeline;
-  const fluid = scenario.fluid?.name ?? "";
+  const pipeline = { ...scenario.pipeline, ...(spill.pipeline_info?.type ? { type: spill.pipeline_info.type } : {}) };
+  const fluid = spill.pipeline_info?.fluid ?? scenario.fluid?.name ?? "";
+  const metered = !!analysis.quantification;
   const [lon, lat] = (leak.location_lonlat ?? [null, null]).slice(0, 2);
   const km = leak.location_m;
-  const terrain = String(leak.terrain || pipeline.terrain_at_leak || "");
+  const terrain = String(spill.nosdra?.terrain || leak.terrain || pipeline.terrain_at_leak || "");
   const cap = terrain ? terrain[0].toUpperCase() + terrain.slice(1) : "";
-  const volume = quant.volume_bbl;
+  const volume = quant.volume_bbl ?? spill.volume_bbl;
 
   if (kind === "form-a") {
     return {
       facility: `${spill.pipeline_id} (${(pipeline.type || "").replace("_", " ")}, ${fluid})`,
-      location: km != null ? `KM ${fmtNum(km / 1000, 2)} on ${spill.pipeline_id}` : "",
+      location: metered && km != null ? `KM ${fmtNum(km / 1000, 2)} on ${spill.pipeline_id}` : spill.nosdra ? `${spill.nosdra.facility}, ${spill.nosdra.lga} LGA, ${spill.nosdra.state}` : "",
       coordinate_format: "Decimal degrees (DD)",
       latitude: lat != null ? Math.round(lat * 1e5) / 1e5 : null,
       longitude: lon != null ? Math.round(lon * 1e5) / 1e5 : null,
@@ -170,13 +171,13 @@ export async function prefill(
       extent_of_pollution: impact.slick_area_m2
         ? `Modelled slick of ${fmtNum((impact.slick_area_m2 || 0) / 1e6, 2)} km² after ${impact.hours_modelled} h (${impact.model}).`
         : "",
-      suspected_cause: "Under investigation — to be established at JIV",
+      suspected_cause: spill.nosdra?.cause ?? "Under investigation — to be established at JIV",
       immediate_actions: spill.shut_in_at ? `Line shut in at ${fmtUtc(spill.shut_in_at)}` : "",
     };
   }
   if (kind === "form-b") {
     return {
-      cause: "Under investigation",
+      cause: spill.nosdra?.cause ?? "Under investigation",
       volume_spilled_bbl: volume,
       area_affected_m2: impact.slick_area_m2 ? Math.round(impact.slick_area_m2) : null,
     };
