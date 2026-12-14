@@ -21,7 +21,7 @@ beforeAll(async () => {
   await initSchema();
   const client = await pool.connect();
   try {
-    await client.query("TRUNCATE audit_log, spills RESTART IDENTITY");
+    await client.query("TRUNCATE audit_log, field_entries, spills RESTART IDENTITY");
   } finally {
     client.release();
   }

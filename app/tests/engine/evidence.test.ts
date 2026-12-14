@@ -17,7 +17,7 @@ beforeAll(async () => {
   await initSchema();
   const client = await pool.connect();
   try {
-    await client.query("TRUNCATE audit_log, spills, evidence RESTART IDENTITY");
+    await client.query("TRUNCATE audit_log, field_entries, spills, evidence RESTART IDENTITY");
     await client.query(
       `INSERT INTO spills (id, pipeline_id, status, report_hash, created_at, updated_at)
        VALUES ('SPL-0001','BYS-TL-01','detected','sha256:seed', now(), now())`,

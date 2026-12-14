@@ -12,7 +12,8 @@
  * analysis payloads, audit details) that have no static shape at this layer.
  */
 import { Pool, type PoolClient } from "pg";
-import { auditEntryHash, canonicalDumps } from "../engine/hash";
+import { auditEntryHash, canonicalDumps, sha256Hex } from "../engine/hash";
+import type { FieldEntry } from "../quantify/entries";
 import { hashPassword } from "./auth";
 import { sha256Bytes } from "./blob";
 
@@ -137,6 +138,19 @@ CREATE TABLE IF NOT EXISTS field_data (
   data_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS field_entries (
+  id TEXT PRIMARY KEY,
+  spill_id TEXT NOT NULL REFERENCES spills(id),
+  kind TEXT NOT NULL,
+  payload_json TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  entry_hash TEXT NOT NULL,
+  deleted_at TEXT,
+  deleted_by TEXT,
+  delete_reason TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_field_entries_spill ON field_entries (spill_id);
 CREATE INDEX IF NOT EXISTS idx_audit_spill ON audit_log (spill_id);
 CREATE INDEX IF NOT EXISTS idx_evidence_spill ON evidence (spill_id);
 `;
@@ -719,5 +733,90 @@ export async function putFieldData(
       recovery: d.recovery?.length ?? 0,
     });
     return { data, updated_at: updatedAt };
+  });
+}
+
+// --- Field quantification entries (first-class, audited, soft delete) ----
+
+function rowToEntry(r: any): FieldEntry {
+  return {
+    id: r.id,
+    spill_id: r.spill_id,
+    kind: r.kind,
+    payload: JSON.parse(r.payload_json),
+    created_by: r.created_by,
+    created_at: r.created_at,
+    entry_hash: r.entry_hash,
+    deleted_at: r.deleted_at,
+    deleted_by: r.deleted_by,
+    delete_reason: r.delete_reason,
+  } as FieldEntry;
+}
+
+/** Entries for a spill in the order they were recorded (deleted ones only if asked). */
+export async function listFieldEntries(client: PoolClient, spillId: string, includeDeleted = false): Promise<FieldEntry[]> {
+  const r = await client.query(
+    `SELECT * FROM field_entries WHERE spill_id = $1 ${includeDeleted ? "" : "AND deleted_at IS NULL"}
+     ORDER BY created_at, id`,
+    [spillId],
+  );
+  return r.rows.map(rowToEntry);
+}
+
+/** sha256 over the entry's canonical content: who, when, what. */
+export function fieldEntryHash(e: { id: string; spill_id: string; kind: string; payload: unknown; created_by: string; created_at: string }): string {
+  return "sha256:" + sha256Hex(canonicalDumps({
+    id: e.id, spill_id: e.spill_id, kind: e.kind, payload: e.payload, created_by: e.created_by, created_at: e.created_at,
+  }));
+}
+
+/** Create an entry (idempotent on id, so a retried offline upload is not duplicated). */
+export async function createFieldEntry(
+  client: PoolClient,
+  spillId: string,
+  input: { id: string; kind: string; payload: unknown },
+  actor: string,
+): Promise<{ entry: FieldEntry; created: boolean }> {
+  return withAuditLock(client, async () => {
+    const existing = await client.query("SELECT * FROM field_entries WHERE id = $1", [input.id]);
+    if (existing.rowCount) {
+      if (existing.rows[0].spill_id !== spillId) throw new Error("entry id belongs to another spill");
+      return { entry: rowToEntry(existing.rows[0]), created: false };
+    }
+    const payload = JSON.parse(canonicalDumps(input.payload));
+    const created_at = nowUtc();
+    const base = { id: input.id, spill_id: spillId, kind: input.kind, payload, created_by: actor, created_at };
+    const entry_hash = fieldEntryHash(base);
+    await client.query(
+      `INSERT INTO field_entries (id, spill_id, kind, payload_json, created_by, created_at, entry_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [input.id, spillId, input.kind, JSON.stringify(payload), actor, created_at, entry_hash],
+    );
+    await logLocked(client, spillId, "field_entry_created", actor, { id: input.id, kind: input.kind, values: payload, entry_hash });
+    return { entry: { ...base, entry_hash } as FieldEntry, created: true };
+  });
+}
+
+/** Soft delete: the row stays, marked with who, when and why. */
+export async function deleteFieldEntry(
+  client: PoolClient,
+  spillId: string,
+  entryId: string,
+  reason: string,
+  actor: string,
+): Promise<FieldEntry | null> {
+  return withAuditLock(client, async () => {
+    const r = await client.query("SELECT * FROM field_entries WHERE id = $1 AND spill_id = $2 FOR UPDATE", [entryId, spillId]);
+    if (!r.rowCount) return null;
+    if (r.rows[0].deleted_at) return rowToEntry(r.rows[0]); // already deleted: idempotent
+    const at = nowUtc();
+    const u = await client.query(
+      `UPDATE field_entries SET deleted_at = $1, deleted_by = $2, delete_reason = $3 WHERE id = $4 RETURNING *`,
+      [at, actor, reason, entryId],
+    );
+    await logLocked(client, spillId, "field_entry_deleted", actor, {
+      id: entryId, kind: r.rows[0].kind, reason, entry_hash: r.rows[0].entry_hash,
+    });
+    return rowToEntry(u.rows[0]);
   });
 }

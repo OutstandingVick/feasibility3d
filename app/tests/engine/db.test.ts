@@ -17,7 +17,7 @@ let client: PoolClient;
 beforeAll(async () => {
   await initSchema();
   client = await pool.connect();
-  await client.query("TRUNCATE audit_log, spills RESTART IDENTITY");
+  await client.query("TRUNCATE audit_log, field_entries, spills RESTART IDENTITY");
 });
 
 afterAll(async () => {
@@ -72,7 +72,7 @@ describe("db layer (Postgres)", () => {
   });
 
   it("saveAnalysis is idempotent on report_hash", async () => {
-    await client.query("TRUNCATE audit_log, spills RESTART IDENTITY");
+    await client.query("TRUNCATE audit_log, field_entries, spills RESTART IDENTITY");
     const response = {
       detected: true,
       pipeline_id: "BYS-TL-01",
@@ -89,20 +89,37 @@ describe("db layer (Postgres)", () => {
   });
 });
 
-describe("field data (shared measurements)", () => {
-  it("stores, returns and keeps the newest copy", async () => {
-    const { getFieldData, putFieldData } = await import("../../lib/server/db");
-    await client.query("DELETE FROM field_data");
-    const a = { measurements: [{ id: "w" }], recovery: [] };
-    await putFieldData(client, "SPL-0001", a, "2026-12-01T10:00:00.000Z", "tester");
-    expect(await getFieldData(client, "SPL-0001")).toEqual({ data: a, updated_at: "2026-12-01T10:00:00.000Z" });
-    // an older write loses
-    const stale = await putFieldData(client, "SPL-0001", { measurements: [], recovery: [] }, "2026-12-01T09:00:00.000Z", "tester");
-    expect(stale.data).toEqual(a);
-    // a newer write wins
-    const b = { measurements: [], recovery: [{ recovered_bbl: 5 }] };
-    await putFieldData(client, "SPL-0001", b, "2026-12-01T11:00:00.000Z", "tester");
-    expect((await getFieldData(client, "SPL-0001"))?.data).toEqual(b);
-    expect(await getFieldData(client, "SPL-9999")).toBeNull();
+describe("field entries (first-class, audited)", () => {
+  it("creates idempotently, soft-deletes with a reason, and audits both", async () => {
+    const { createFieldEntry, deleteFieldEntry, listFieldEntries, fieldEntryHash } = await import("../../lib/server/db");
+    await client.query("TRUNCATE audit_log, field_entries, spills RESTART IDENTITY");
+    await client.query(
+      `INSERT INTO spills (id, pipeline_id, status, report_hash, created_at, updated_at)
+       VALUES ('SPL-0001','BYS-TL-01','detected','sha256:seed', now(), now())`,
+    );
+    const input = { id: "e1-aaaa-bbbb", kind: "satellite", payload: { area_km2: 0.81 } };
+    const a = await createFieldEntry(client, "SPL-0001", input, "inspector");
+    expect(a.created).toBe(true);
+    expect(a.entry.entry_hash).toBe(fieldEntryHash(a.entry));
+    // retry of the same offline upload: no duplicate, no second audit row
+    const again = await createFieldEntry(client, "SPL-0001", input, "inspector");
+    expect(again.created).toBe(false);
+    expect(await listFieldEntries(client, "SPL-0001")).toHaveLength(1);
+
+    const del = await deleteFieldEntry(client, "SPL-0001", "e1-aaaa-bbbb", "typed wrong area", "supervisor");
+    expect(del?.deleted_by).toBe("supervisor");
+    expect(del?.delete_reason).toBe("typed wrong area");
+    expect(await listFieldEntries(client, "SPL-0001")).toHaveLength(0);
+    const kept = await listFieldEntries(client, "SPL-0001", true);
+    expect(kept).toHaveLength(1);
+    expect(kept[0].payload).toEqual({ area_km2: 0.81 });
+    expect(await deleteFieldEntry(client, "SPL-0001", "missing-id-123", "x", "s")).toBeNull();
+
+    const audit = await client.query("SELECT action, actor, detail_json FROM audit_log ORDER BY id");
+    expect(audit.rows.map((r) => r.action)).toEqual(["field_entry_created", "field_entry_deleted"]);
+    expect(audit.rows[0].actor).toBe("inspector");
+    expect(JSON.parse(audit.rows[0].detail_json).values).toEqual({ area_km2: 0.81 });
+    expect(JSON.parse(audit.rows[1].detail_json).reason).toBe("typed wrong area");
+    expect((await verifyAuditChain(client)).ok).toBe(true);
   });
 });
