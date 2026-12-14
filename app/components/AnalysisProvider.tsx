@@ -50,7 +50,9 @@ const AnalysisContext = createContext<AnalysisContextValue | null>(null);
 async function loadLatestAnalysis(): Promise<AnalyzeResponse | null> {
   const spills = await getSpills();
   if (spills.length === 0) return null;
-  const latest = await getSpill(spills[0].id);
+  // The most recently detected spill (not the newest record): SPL-0001 in the demo.
+  const newest = [...spills].sort((a, b) => (b.detected_at ?? "").localeCompare(a.detected_at ?? ""))[0];
+  const latest = await getSpill(newest.id);
   if (!latest.analysis) return null;
   return { ...latest.analysis, spill_id: latest.id };
 }

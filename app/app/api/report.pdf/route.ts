@@ -16,6 +16,7 @@ export async function GET(req: NextRequest) {
   const spillId = req.nextUrl.searchParams.get("spill_id");
   let response: AnalyzeResponse;
   let entries: FieldEntry[] = [];
+  let source: Parameters<typeof spillReport>[4] = null;
   if (spillId) {
     const spill = await withClient((c) => getSpill(c, spillId));
     if (!spill?.analysis) {
@@ -23,10 +24,11 @@ export async function GET(req: NextRequest) {
     }
     response = spill.analysis as AnalyzeResponse;
     entries = await withClient((c) => listFieldEntries(c, spillId));
+    source = { source: spill.source, nosdra: spill.nosdra };
   } else {
     response = analyze(readingsCsv, scenario);
   }
-  const pdf = await spillReport(response, scenario, spillId ?? undefined, entries);
+  const pdf = await spillReport(response, scenario, spillId ?? undefined, entries, source);
   if (spillId) {
     // Keep what was issued: the PDF and the hashes it printed, so Verify can compare later.
     await withClient(async (c) =>

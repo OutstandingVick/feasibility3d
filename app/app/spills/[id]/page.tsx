@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { ReconciledEstimate } from "@/components/ReconciledEstimate";
 import { AddFieldMeasurement } from "@/components/AddFieldMeasurement";
 import { RemovedEntries } from "@/components/RemovedEntries";
+import { SourceBadge } from "@/components/SourceBadge";
+import { NosdraComparison } from "@/components/NosdraComparison";
 import { useAdminArea } from "@/lib/useAdminArea";
 import dynamic from "next/dynamic";
 import Image from "next/image";
@@ -34,7 +36,6 @@ import type {
   AuditVerification,
   EvidenceRecord,
   Quantification,
-  ScenarioResponse,
   SpillDetail,
   SpillStatus,
   SpillSummary,
@@ -181,6 +182,7 @@ export default function SpillDetailPage() {
           <div className="space-y-2">
             <StatusPill tone={st.tone} label={st.label} />
             <StatusPill tone="danger" label="Major" />
+            <div><SourceBadge source={spill.source} nosdraId={spill.nosdra?.nosdra_id} /></div>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             <MetaColumn label="Pipeline" value={spill.pipeline_id} />
@@ -230,6 +232,8 @@ export default function SpillDetailPage() {
         </div>
       </div>
 
+      <NosdraComparison spill={spill} analysis={analysis} />
+
       {dialogOpen && NEXT[spill.status] && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div className="w-full max-w-md rounded-xl border border-border bg-surface p-5">
@@ -276,7 +280,7 @@ export default function SpillDetailPage() {
       <div className="mt-5">
         {analysis && (
           <>
-            {tab === "Overview" && <OverviewTab analysis={analysis} scenario={scenario} />}
+            {tab === "Overview" && <OverviewTab analysis={analysis} route={spill.route_lonlat ?? (spill.source === "simulated" || !spill.source ? scenario?.pipeline.route_lonlat ?? [] : [])} />}
             {tab === "Quantification" && <QuantificationTab analysis={analysis} spillId={spill.id} />}
             {tab === "Impact" && <ImpactTab analysis={analysis} />}
             {tab === "Integrity" && <EvidenceTab analysis={analysis} spillId={spill.id} />}
@@ -368,13 +372,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function OverviewTab({
-  analysis,
-  scenario,
-}: {
-  analysis: AnalyzeResponse;
-  scenario: ScenarioResponse | null;
-}) {
+function OverviewTab({ analysis, route }: { analysis: AnalyzeResponse; route: [number, number][] }) {
   const { leak, quantification } = analysis;
   const adminArea = useAdminArea(leak?.location_lonlat);
   const lon = leak?.location_lonlat[0];
@@ -389,15 +387,22 @@ function OverviewTab({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="rounded-xl border border-border bg-surface p-5">
         <h3 className="mb-3 text-sm font-medium text-muted">Information</h3>
-        <InfoRow label="Pipeline type" value={leak?.pipeline_type === "trunk_line" ? "Trunk line" : "Flow line"} />
+        <InfoRow label="Pipeline type" value={leak?.pipeline_type === "trunk_line" ? "Trunk line" : leak?.pipeline_type === "wellhead" ? "Wellhead" : "Flow line"} />
         <InfoRow label="State / LGA" value={adminArea} />
         <InfoRow label="Terrain" value={leak?.terrain === "water" ? "Water" : "Land"} />
-        <InfoRow label="Location" value={leak ? formatKm(leak.location_m) : "—"} />
+        <InfoRow label="Location" value={!quantification ? "NOSDRA coordinates" : leak ? formatKm(leak.location_m) : "—"} />
         <InfoRow label="Coordinates" value={lon !== undefined && lat !== undefined ? `${formatCoord(lon)}, ${formatCoord(lat)}` : "—"} />
         <InfoRow label="Hole size (equivalent)" value={quantification ? `${quantification.equivalent_hole_mm} mm` : "—"} />
         <InfoRow label="Pressure at leak" value={quantification ? `${quantification.pressure_at_leak_bar} bar` : "—"} />
       </div>
 
+      {!quantification ? (
+      <div className="rounded-xl border border-border bg-surface p-5">
+        <h3 className="mb-3 text-sm font-medium text-muted">Volume</h3>
+        <p className="text-sm text-text">No meter data for this facility.</p>
+        <p className="mt-1 text-sm text-muted">Quantified with a field method: see the Quantification tab and the estimate above.</p>
+      </div>
+      ) : (
       <div className="rounded-xl border border-border bg-surface p-5">
         <h3 className="mb-3 text-sm font-medium text-muted">Volume</h3>
         <div className="figure">
@@ -425,12 +430,13 @@ function OverviewTab({
           </div>
         </div>
       </div>
+      )}
 
       <div className="rounded-xl border border-border bg-surface p-5">
         <h3 className="mb-3 text-sm font-medium text-muted">Map</h3>
         <div className="overflow-hidden rounded-lg border border-border">
           <SpillMap
-            route={scenario?.pipeline.route_lonlat ?? []}
+            route={route}
             leakLonLat={leak?.location_lonlat}
             uncertaintyM={leak?.location_uncertainty_m}
             polygon={analysis.impact?.polygon_lonlat}

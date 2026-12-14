@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Siren } from "lucide-react";
 import { StatusPill, type PulseTone } from "@/components/StatusPill";
+import { SourceBadge } from "@/components/SourceBadge";
 import { EmptyState } from "@/components/EmptyState";
 import { Skeleton } from "@/components/Skeleton";
 import { OfflineCard } from "@/components/OfflineCard";
@@ -108,6 +109,7 @@ function SpillsTable() {
           <tr>
             <th className="px-5 py-3 font-medium">ID</th>
             <th className="px-5 py-3 font-medium">Status</th>
+            <th className="px-5 py-3 font-medium">Source</th>
             <th className="px-5 py-3 font-medium">Pipeline</th>
             <th className="px-5 py-3 font-medium">Volume (bbl)</th>
             <th className="px-5 py-3 font-medium">Location</th>
@@ -131,12 +133,15 @@ function SpillsTable() {
                 <td className="px-5 py-4">
                   <StatusPill tone={st.tone} label={st.label} />
                 </td>
+                <td className="px-5 py-4">
+                  <SourceBadge source={spill.source} nosdraId={spill.nosdra?.nosdra_id} short />
+                </td>
                 <td className="px-5 py-4 text-text">{spill.pipeline_id}</td>
                 <td className="px-5 py-4 tabular-nums text-text">
                   {spill.volume_bbl != null ? formatBbl(spill.volume_bbl) : "—"}
                 </td>
                 <td className="px-5 py-4 tabular-nums text-text">
-                  {spill.location_m != null ? formatKm(spill.location_m) : "—"}
+                  {spill.source === "nosdra" ? `${spill.nosdra?.lga ?? ""} LGA` : spill.location_m != null ? formatKm(spill.location_m) : "—"}
                 </td>
                 <td className="px-5 py-4 text-muted">
                   {spill.detected_at ? formatUtc(spill.detected_at) : "—"}

@@ -17,7 +17,7 @@ import "leaflet/dist/leaflet.css";
 import { Crosshair, Route } from "lucide-react";
 import { toLatLng } from "@/lib/format";
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
-import { tileUrl, ATTRIBUTION } from "@/lib/tiles";
+import { tileUrl, ATTRIBUTION, MAX_NATIVE_ZOOM } from "@/lib/tiles";
 import type { LonLat } from "@/lib/types";
 
 function FitBounds({ points }: { points: [number, number][] }) {
@@ -101,7 +101,7 @@ export function SpillMap({
           style={{ height, width: "100%" }}
           className="z-0"
         >
-        <TileLayer attribution={ATTRIBUTION.street} url={tileUrl("street")} />
+        <TileLayer attribution={ATTRIBUTION.street} url={tileUrl("street")} maxNativeZoom={MAX_NATIVE_ZOOM} maxZoom={19} />
         <MapRefCapture onMap={setMap} />
         <FitBounds points={initialBounds} />
 

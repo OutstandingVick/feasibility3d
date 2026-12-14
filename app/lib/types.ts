@@ -33,7 +33,7 @@ export interface Leak {
   location_m: number;
   location_lonlat: LonLat;
   location_uncertainty_m: number;
-  pipeline_type: "trunk_line" | "flow_line";
+  pipeline_type: "trunk_line" | "flow_line" | "wellhead";
   terrain: "water" | "land";
 }
 
@@ -109,6 +109,30 @@ export interface SpillHeader {
   report_hash: string | null;
   created_at: string;
   updated_at: string;
+  /** Where the data came from. */
+  source?: SpillSource;
+  /** The NOSDRA record (and our stated assumptions), when the spill comes from one. */
+  nosdra?: NosdraInfo | null;
+}
+
+export type SpillSource = "simulated" | "reconstruction" | "nosdra";
+
+export interface NosdraInfo {
+  nosdra_id: string;
+  operator: string;
+  facility: string;
+  lga: string;
+  state: string;
+  lat: number;
+  lon: number;
+  incident_date: string;
+  jiv_date: string | null;
+  volume_bbl: number;
+  recovered_bbl: number | null;
+  cleanup_completed: string | null;
+  terrain: string;
+  cause: string;
+  assumptions: string[];
 }
 
 export interface SpillSummary extends SpillHeader {
@@ -176,6 +200,8 @@ export interface FormAStatus {
 
 export interface SpillDetail extends SpillHeader {
   analysis: AnalyzeResponse | null;
+  /** This spill's own pipeline route, when it was modelled; null for record-only spills. */
+  route_lonlat?: [number, number][] | null;
   evidence: EvidenceRecord[];
   audit: AuditEntry[];
   form_a: FormAStatus | null;

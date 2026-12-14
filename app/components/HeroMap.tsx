@@ -12,6 +12,7 @@ import {
   Droplets,
   Gauge,
   Layers,
+  MapPin,
   Maximize2,
   Play,
   Route,
@@ -23,8 +24,9 @@ import { formatBbl, formatKm, formatNumber, roundHalfUp, toLatLng } from "@/lib/
 import { MapErrorBoundary } from "@/components/MapErrorBoundary";
 import { BoundaryLayers } from "@/components/BoundaryLayers";
 import { useOutsideClose } from "@/lib/useOutsideClose";
-import { tileUrl, ATTRIBUTION } from "@/lib/tiles";
-import type { AnalyzeResponse, ScenarioResponse } from "@/lib/types";
+import { tileUrl, ATTRIBUTION, MAX_NATIVE_ZOOM } from "@/lib/tiles";
+import type { AnalyzeResponse, ScenarioResponse, SpillSummary } from "@/lib/types";
+import { SpillLegend, SpillMarkers } from "@/components/SpillMarkers";
 
 const ROUTE_COLOR = "#ffffff";
 const RING = "#111111";
@@ -37,6 +39,7 @@ interface LayerState {
   sensors: boolean;
   states: boolean;
   lgas: boolean;
+  spills: boolean;
 }
 
 function AutoFit({ bounds }: { bounds: [number, number][] }) {
@@ -145,6 +148,8 @@ function MapLayers({
       <TileLayer
         url={tileUrl(basemap)}
         attribution={ATTRIBUTION[basemap]}
+        maxNativeZoom={MAX_NATIVE_ZOOM}
+        maxZoom={19}
         className="map-tiles"
       />
       <AutoFit bounds={fitBounds} />
@@ -286,6 +291,7 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
   const [map, setMap] = useState<L.Map | null>(null);
   const [focusedOnLeak, setFocusedOnLeak] = useState(false);
   const [layers, setLayers] = useState<LayerState>({
+    spills: true,
     pipeline: true,
     leak: true,
     slick: true,
@@ -320,6 +326,23 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
   }
 
   const [toast, setToast] = useState<string | null>(null);
+  const [spillPts, setSpillPts] = useState<[number, number][]>([]);
+  const onSpillsLoaded = useCallback((list: SpillSummary[]) => {
+    setSpillPts(list.filter((s) => s.location_lat != null && s.location_lon != null).map((s) => [s.location_lat!, s.location_lon!]));
+  }, []);
+
+  const [allView, setAllView] = useState(false);
+  /** First press: zoom out to fit every spill. Second press: hide the markers. Third: show again. */
+  function toggleAllSpills() {
+    if (layers.spills && allView) {
+      setLayers((prev) => ({ ...prev, spills: false }));
+      setAllView(false);
+      return;
+    }
+    setLayers((prev) => ({ ...prev, spills: true }));
+    if (map && spillPts.length > 1) map.flyToBounds(L.latLngBounds(spillPts), { padding: [60, 60], duration: 0.6 });
+    setAllView(true);
+  }
 
   const handleRunAnalysis = useCallback(async () => {
     try {
@@ -358,6 +381,7 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
           className="z-0"
         >
           <MapLayers analysis={analysis} scenario={scenario} basemap={basemap} layers={layers} />
+          {layers.spills && <SpillMarkers onLoaded={onSpillsLoaded} />}
           <MapRefCapture onMap={setMap} />
         </MapContainer>
       </MapErrorBoundary>
@@ -403,12 +427,21 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
         <ToolbarButton active={layers.sensors} onClick={() => toggleLayer("sensors")} label="Sensors">
           <Gauge className="h-5 w-5" />
         </ToolbarButton>
+        <ToolbarButton active={layers.spills} onClick={toggleAllSpills} label="All spills">
+          <MapPin className="h-5 w-5" />
+        </ToolbarButton>
         {!DEMO_MODE && (
           <ToolbarButton active={false} onClick={handleRunAnalysis} label="Run analysis">
             <Play className="h-5 w-5" />
           </ToolbarButton>
         )}
       </div>
+
+      {layers.spills && (
+        <div className="absolute bottom-20 left-4 z-20">
+          <SpillLegend />
+        </div>
+      )}
 
       {toast && (
         <div className="absolute bottom-20 left-1/2 z-30 -translate-x-1/2 rounded-[10px] bg-text px-4 py-2 text-sm text-white shadow-lg">
@@ -431,6 +464,7 @@ export function HeroMap({ analysis, scenario, spillId, onRunAnalysis, height = "
               style={{ height: "100vh", width: "100vw" }}
             >
               <MapLayers analysis={analysis} scenario={scenario} basemap={basemap} layers={layers} />
+              {layers.spills && <SpillMarkers />}
             </MapContainer>
           </MapErrorBoundary>
           <button

@@ -5,6 +5,7 @@
  */
 import { PDFDocument, StandardFonts, rgb, type PDFPage } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import type { NosdraInfo } from "../types";
 import { MARCELLUS_WOFF_BASE64 } from "./fonts/marcellus";
 import type { FieldEntry } from "../quantify/entries";
 import { quantificationSection, reportHash } from "../quantify/reportSection";
@@ -197,11 +198,18 @@ function header(r: Report, spillId: string, pipelineId: string, type: string, ge
   r.spacer();
 }
 
+const SOURCE_TEXT: Record<string, string> = {
+  simulated: "Simulated test",
+  reconstruction: "Reconstruction (modelled from NOSDRA data)",
+  nosdra: "NOSDRA record",
+};
+
 export async function spillReport(
   response: AnalyzeResponse,
   scenario: { pipeline: { length_m: number; type: string; id: string } },
   spillId = "SPL-0001",
   fieldEntries: FieldEntry[] = [],
+  source?: { source: string; nosdra: (NosdraInfo & { assumptions?: string[] }) | null } | null,
 ): Promise<Buffer> {
   const analysisHash = response.report?.report_hash ?? "";
   const fullHash = reportHash(analysisHash, fieldEntries);
@@ -211,7 +219,7 @@ export async function spillReport(
     r,
     spillId,
     response.pipeline_id,
-    scenario.pipeline.type,
+    response.leak?.pipeline_type ?? scenario.pipeline.type,
     fmtUtc(response.report?.generated_at),
   );
 
@@ -226,11 +234,34 @@ export async function spillReport(
   }
 
   const leak = response.leak!;
-  const q = response.quantification!;
+  const q = response.quantification;
+  const qs = quantificationSection(response as unknown as Parameters<typeof quantificationSection>[0], fieldEntries);
+
+  if (source?.nosdra) {
+    const n = source.nosdra;
+    r.heading("Source");
+    r.kv("Record", `${SOURCE_TEXT[source.source] ?? source.source} · NOSDRA ${n.nosdra_id}`);
+    r.kv("Operator / facility", `${n.operator} · ${n.facility}`);
+    r.kv("Place", `${n.lga} LGA, ${n.state} · ${fmtNum(n.lat, 5)}, ${fmtNum(n.lon, 5)}`);
+    r.kv("Incident / JIV", `${n.incident_date}${n.jiv_date ? ` · JIV ${n.jiv_date}` : ""} · cause: ${n.cause}`);
+    const est = qs.combined ? `${fmtInt(qs.combined.best_bbl)} bbl (${qs.combined.method})` : "none";
+    const diff = qs.combined ? ` · difference ${fmtNum(((qs.combined.best_bbl - n.volume_bbl) / n.volume_bbl) * 100, 1)}%` : "";
+    r.kv("NOSDRA volume vs estimate", `${fmtNum(n.volume_bbl, n.volume_bbl % 1 ? 2 : 0)} bbl reported · ${est} estimated${diff}`);
+    if (n.recovered_bbl != null) r.kv("NOSDRA recovered", `${fmtNum(n.recovered_bbl, n.recovered_bbl % 1 ? 2 : 0)} bbl${n.cleanup_completed ? ` · clean-up completed ${n.cleanup_completed}` : ""}`);
+    for (const a of n.assumptions ?? []) r.text(`Assumed: ${a}`, 8, C.muted);
+    r.spacer();
+  }
 
   // Summary box (four columns, rendered as stacked labels).
   r.heading("Summary");
-  r.kv("Volume released", `${fmtInt(q.volume_bbl)} bbl · ${fmtNum(q.volume_m3)} m³ · ±${q.uncertainty_pct}%`);
+  r.kv(
+    "Volume released",
+    q
+      ? `${fmtInt(q.volume_bbl)} bbl · ${fmtNum(q.volume_m3)} m³ · ±${q.uncertainty_pct}%`
+      : qs.combined
+        ? `${fmtInt(qs.combined.best_bbl)} bbl · ${fmtNum(qs.combined.best_m3)} m³ · ${qs.combined.method} (no meter data)`
+        : "No estimate recorded",
+  );
   r.kv("Location", `KM ${fmtNum(leak.location_m / 1000, 2)} ±${fmtInt(leak.location_uncertainty_m)} m`);
   r.kv("Coordinates", `${fmtNum(leak.location_lonlat[0], 5)}, ${fmtNum(leak.location_lonlat[1], 5)}`);
   r.kv("Detected", fmtUtc(leak.detected_at));
@@ -245,18 +276,21 @@ export async function spillReport(
   r.spacer();
 
   r.heading("Quantification");
-  r.kv("Mean leak rate", `${fmtNum(q.leak_rate_m3s, 5)} m³/s`);
-  r.kv("Volume (mass balance)", `${fmtNum(q.volume_m3)} m³`);
-  r.kv("Steady-state cross-check", `${fmtNum(q.volume_steady_m3)} m³`);
-  r.kv("Methods agree", `${q.methods_agree_pct}%`);
-  r.kv("Pressure at leak", `${fmtNum(q.pressure_at_leak_bar, 2)} bar`);
-  r.kv("Equivalent hole diameter", `${fmtNum(q.equivalent_hole_mm)} mm`);
-  r.kv("Uncertainty", `±${q.uncertainty_pct}%`);
-  r.kv("Volume range", `${fmtNum(q.volume_range_m3[0])} – ${fmtNum(q.volume_range_m3[1])} m³`);
+  if (q) {
+    r.kv("Mean leak rate", `${fmtNum(q.leak_rate_m3s, 5)} m³/s`);
+    r.kv("Volume (mass balance)", `${fmtNum(q.volume_m3)} m³`);
+    r.kv("Steady-state cross-check", `${fmtNum(q.volume_steady_m3)} m³`);
+    r.kv("Methods agree", `${q.methods_agree_pct}%`);
+    r.kv("Pressure at leak", `${fmtNum(q.pressure_at_leak_bar, 2)} bar`);
+    r.kv("Equivalent hole diameter", `${fmtNum(q.equivalent_hole_mm)} mm`);
+    r.kv("Uncertainty", `±${q.uncertainty_pct}%`);
+    r.kv("Volume range", `${fmtNum(q.volume_range_m3[0])} – ${fmtNum(q.volume_range_m3[1])} m³`);
+  } else {
+    r.text("No meter data for this facility: quantified with the field method(s) below.", 9, C.muted);
+  }
   r.spacer();
 
   const vol = (v: number) => fmtNum(v, Math.abs(v) < 10 ? 2 : 1);
-  const qs = quantificationSection(response as unknown as Parameters<typeof quantificationSection>[0], fieldEntries);
   r.text("Methods", 10, C.slate, "serif");
   for (const row of qs.rows) {
     r.text(`${row.method} · ${row.confidence} confidence`, 8.5, C.slate, "bold");

@@ -33,3 +33,6 @@ export function tilePath(layer: TileLayerId, z: number, x: number, y: number): s
         layer === "satellite" ? "World_Imagery" : "World_Street_Map"
       }/MapServer/tile/${z}/${y}/${x}`;
 }
+
+/** Highest zoom bundled for offline use; Leaflet scales these up beyond it instead of requesting missing tiles. */
+export const MAX_NATIVE_ZOOM = process.env.NEXT_PUBLIC_OFFLINE === "1" ? 15 : 19;
