@@ -33,13 +33,16 @@ export default function RootLayout({
   return (
     <html lang="en" className={inter.variable}>
       <body className="min-h-screen antialiased">
-        <PwaProvider>
-          <SessionProvider>
-            <Suspense fallback={null}>
+        {/* Providers sit inside the boundary so their startup effects can't
+            update context while the app shell is still hydrating (a cold
+            first load otherwise hit React error #418). */}
+        <Suspense fallback={null}>
+          <PwaProvider>
+            <SessionProvider>
               <AppShell>{children}</AppShell>
-            </Suspense>
-          </SessionProvider>
-        </PwaProvider>
+            </SessionProvider>
+          </PwaProvider>
+        </Suspense>
       </body>
     </html>
   );

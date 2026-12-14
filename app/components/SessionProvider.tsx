@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useState,
+  startTransition,
   type ReactNode,
 } from "react";
 import { getHealth, getMe, login as apiLogin, logout as apiLogout } from "@/lib/api";
@@ -34,26 +35,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let enabled = false;
+      let me: SessionUser | null = null;
       try {
         const health = await getHealth();
-        if (cancelled) return;
-        setAuthEnabled(health.auth_enabled);
-        if (health.auth_enabled) {
+        enabled = health.auth_enabled;
+        if (enabled) {
           try {
-            const me = await getMe();
-            if (!cancelled) setUser(me.user);
+            me = (await getMe()).user;
           } catch {
-            if (!cancelled) setUser(null);
+            me = null;
           }
         }
       } catch {
-        if (!cancelled) {
-          setAuthEnabled(false);
-          setUser(null);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
+        enabled = false;
       }
+      if (cancelled) return;
+      // A transition, so a fast reply can't update the session context while
+      // the app shell's Suspense boundary is still hydrating on a cold first
+      // load (that forced a client re-render and React error #418).
+      startTransition(() => {
+        setAuthEnabled(enabled);
+        setUser(me);
+        setLoading(false);
+      });
     })();
     return () => {
       cancelled = true;
