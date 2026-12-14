@@ -5,9 +5,8 @@
  */
 import type { PoolClient } from "pg";
 import { analyze, verify as verifyAnalysis, type AnalyzeResponse } from "../engine/report";
-import { readingsCsv, scenario } from "../engine/load";
 import { reportHash } from "../quantify/reportSection";
-import { fieldEntryHash, getSpill, listFieldEntries } from "./db";
+import { fieldEntryHash, getSpill, lastIssuedReport, listFieldEntries, spillInputs } from "./db";
 
 export { ANALYSIS_HASH_LABEL, REPORT_HASH_LABEL } from "../types";
 
@@ -32,8 +31,11 @@ export async function spillHashes(client: PoolClient, spillId: string): Promise<
 }
 
 export interface SpillVerification {
-  analysis: { hash: string; ok: boolean };
+  /** rerun: true/false when the spill's own inputs were re-run, null when none were stored. */
+  analysis: { hash: string; ok: boolean; rerun: boolean | null };
   report: { hash: string; ok: boolean; field_entries: number; tampered_entries: string[] } | null;
+  /** The last spill PDF issued, and whether the hashes it printed still match. */
+  issued: { at: string; report_hash: string; field_entries: number; matches: boolean } | null;
 }
 
 /**
@@ -45,18 +47,23 @@ export async function verifySpill(client: PoolClient, spillId: string): Promise<
   const spill = await getSpill(client, spillId);
   const stored = spill?.analysis as AnalyzeResponse | undefined;
   if (!stored?.report) return null;
-  const rerun = analyze(readingsCsv, scenario);
-  const analysisOk = verifyAnalysis(stored) && rerun.report.report_hash === stored.report.report_hash;
+  // Re-run on this spill's own stored inputs; older spills without them get the stored-hash check only.
+  const inputs = await spillInputs(client, spillId);
+  const rerun = inputs ? analyze(inputs.readingsCsv, inputs.scenario).report.report_hash === stored.report.report_hash : null;
+  const analysisOk = verifyAnalysis(stored) && rerun !== false;
+  const analysis = { hash: stored.report.report_hash, ok: analysisOk, rerun };
   const entries = await listFieldEntries(client, spillId);
-  if (!entries.length) return { analysis: { hash: stored.report.report_hash, ok: analysisOk }, report: null };
   const tampered = entries.filter((e) => fieldEntryHash(e) !== e.entry_hash).map((e) => e.id);
+  const current = entries.length ? reportHash(stored.report.report_hash, entries) : stored.report.report_hash;
+  const last = await lastIssuedReport(client, spillId);
+  const issuedHash: string | undefined = last?.hashes ? last.hashes.report_hash ?? last.hashes.analysis_hash : undefined;
+  const issued = last && issuedHash
+    ? { at: last.at as string, report_hash: issuedHash, field_entries: last.hashes.field_entries ?? 0, matches: issuedHash === current }
+    : null;
+  if (!entries.length) return { analysis, report: null, issued };
   return {
-    analysis: { hash: stored.report.report_hash, ok: analysisOk },
-    report: {
-      hash: reportHash(stored.report.report_hash, entries),
-      ok: analysisOk && tampered.length === 0,
-      field_entries: entries.length,
-      tampered_entries: tampered,
-    },
+    analysis,
+    report: { hash: current, ok: analysisOk && tampered.length === 0, field_entries: entries.length, tampered_entries: tampered },
+    issued,
   };
 }

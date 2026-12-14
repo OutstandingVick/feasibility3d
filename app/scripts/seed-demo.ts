@@ -26,7 +26,7 @@ async function main() {
   await ensureSchema();
   await resetDemoData();
   const response = analyze(readingsCsv, scenario);
-  const spillId = await withClient((client) => saveAnalysis(client, response, "demo-regulator"));
+  const spillId = await withClient((client) => saveAnalysis(client, response, "demo-regulator", { readingsCsv, scenario }));
   console.log(spillId ? `seeded ${spillId}` : "no spill detected (unexpected for scenario-01)");
 }
 

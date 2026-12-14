@@ -105,7 +105,17 @@ export function flushQueue(): Promise<number> {
 
 export type FieldOp =
   | { seq?: number; op: "create"; spillId: string; id: string; kind: string; payload: unknown; actor: string; queuedAt: string }
-  | { seq?: number; op: "delete"; spillId: string; id: string; reason: string; actor: string; queuedAt: string };
+  | { seq?: number; op: "delete"; spillId: string; id: string; reason: string; actor: string; queuedAt: string }
+  | {
+      seq?: number;
+      op: "correct";
+      spillId: string;
+      id: string;
+      reason: string;
+      replacement: { id: string; kind: string; payload: unknown };
+      actor: string;
+      queuedAt: string;
+    };
 
 type NewFieldOp = FieldOp extends infer O ? (O extends FieldOp ? Omit<O, "seq" | "queuedAt"> : never) : never;
 
@@ -147,10 +157,10 @@ export function flushFieldQueue(): Promise<number> {
                 body: JSON.stringify({ id: op.id, kind: op.kind, payload: op.payload }),
               })
             : await fetch(`${base}/${encodeURIComponent(op.id)}`, {
-                method: "DELETE",
+                method: op.op === "correct" ? "POST" : "DELETE",
                 credentials: "include",
                 headers: { "Content-Type": "application/json", "X-Feasibility3D-Actor": op.actor },
-                body: JSON.stringify({ reason: op.reason }),
+                body: JSON.stringify(op.op === "correct" ? { reason: op.reason, replacement: op.replacement } : { reason: op.reason }),
               });
       } catch {
         break; // still offline; try again later
@@ -161,7 +171,9 @@ export function flushFieldQueue(): Promise<number> {
       else {
         const body = (await response.json().catch(() => null)) as { message?: string } | null;
         window.dispatchEvent(
-          new CustomEvent(FIELD_REJECTED_EVENT, { detail: { id: op.id, message: body?.message ?? `Rejected (${response.status})` } }),
+          new CustomEvent(FIELD_REJECTED_EVENT, {
+            detail: { id: op.id, op: op.op, spillId: op.spillId, message: body?.message ?? `Rejected (${response.status})` },
+          }),
         );
       }
     }

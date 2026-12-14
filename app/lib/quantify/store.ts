@@ -29,22 +29,42 @@ const listeners = new Set<() => void>();
 
 function changed() {
   snapshots.clear();
+  removedSnapshots.clear();
   listeners.forEach((l) => l());
 }
 
 function compute(spillId: string): SpillFieldData {
   const mine = ops.filter((o) => o.spillId === spillId);
-  const deleted = new Set(mine.filter((o) => o.op === "delete").map((o) => o.id));
+  const deleted = new Set(mine.filter((o) => o.op !== "create").map((o) => o.id));
   const live: (Pick<FieldEntry, "id" | "kind" | "payload" | "created_at"> & { pending?: boolean })[] = (
     server.get(spillId) ?? []
-  ).filter((e) => !deleted.has(e.id));
-  const known = new Set(live.map((e) => e.id));
+  ).filter((e) => !e.deleted_at && !deleted.has(e.id));
+  const known = new Set((server.get(spillId) ?? []).map((e) => e.id));
   for (const o of mine) {
-    if (o.op === "create" && !deleted.has(o.id) && !known.has(o.id)) {
-      live.push({ id: o.id, kind: o.kind as EntryKind, payload: o.payload, created_at: o.queuedAt, pending: true } as never);
+    const created = o.op === "create" ? o : o.op === "correct" ? { ...o.replacement, queuedAt: o.queuedAt } : null;
+    if (created && !deleted.has(created.id) && !known.has(created.id)) {
+      live.push({ id: created.id, kind: created.kind as EntryKind, payload: created.payload, created_at: created.queuedAt, pending: true } as never);
     }
   }
   return toFieldData(live);
+}
+
+const NO_REMOVED: FieldEntry[] = [];
+const removedSnapshots = new Map<string, FieldEntry[]>();
+
+/** Removed (soft-deleted) entries for a spill, newest removal first. */
+function removedSnapshot(spillId: string): FieldEntry[] {
+  let s = removedSnapshots.get(spillId);
+  if (!s) {
+    s = (server.get(spillId) ?? []).filter((e) => e.deleted_at).sort((a, b) => (b.deleted_at ?? "").localeCompare(a.deleted_at ?? ""));
+    removedSnapshots.set(spillId, s.length ? s : NO_REMOVED);
+  }
+  return s;
+}
+
+/** The synced server copy of one entry (for editing), or null. */
+export function getServerEntry(spillId: string, id: string): FieldEntry | null {
+  return (server.get(spillId) ?? []).find((e) => e.id === id && !e.deleted_at) ?? null;
 }
 
 function snapshot(spillId: string): SpillFieldData {
@@ -65,7 +85,7 @@ async function loadOps() {
 /** Fetch the server's entries (offline, the service worker serves the last copy). */
 export async function refresh(spillId: string): Promise<void> {
   try {
-    const r = await fetch(`/api/spills/${encodeURIComponent(spillId)}/field-entries`, {
+    const r = await fetch(`/api/spills/${encodeURIComponent(spillId)}/field-entries?include_deleted=1`, {
       credentials: "include",
       headers: { "X-Feasibility3D-Actor": getActor() },
     });
@@ -172,6 +192,17 @@ export async function addMeasurement(spillId: string, m: NewMeasurement): Promis
 
 export async function addRecovery(spillId: string, r: RecoveryEntry): Promise<void> {
   await enqueueFieldOp({ op: "create", spillId, id: newId(), kind: "recovery", payload: r, actor: getActor() });
+  await sendThenRefresh(spillId);
+}
+
+/** Removed entries (with who, when and why) for the "Show removed" view. */
+export function useRemovedEntries(spillId: string): FieldEntry[] {
+  return useSyncExternalStore(subscribe, () => removedSnapshot(spillId), () => NO_REMOVED);
+}
+
+/** Correct an entry: removes the original with a reason and records the corrected copy, in one step. */
+export async function correctEntry(spillId: string, id: string, reason: string, kind: string, payload: unknown): Promise<void> {
+  await enqueueFieldOp({ op: "correct", spillId, id, reason, replacement: { id: newId(), kind, payload }, actor: getActor() });
   await sendThenRefresh(spillId);
 }
 

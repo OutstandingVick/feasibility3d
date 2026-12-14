@@ -45,7 +45,8 @@ export async function withClient<T>(fn: (client: PoolClient) => Promise<T>): Pro
 /** Advisory-lock key that serialises all audit writes (arbitrary but fixed). */
 const AUDIT_LOCK_KEY = 9034790234;
 
-export const SCHEMA = `
+/** Version 1: the base schema (idempotent, so it also adopts databases created before migrations). */
+const BASE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS pipelines (
   id TEXT PRIMARY KEY,
   name TEXT,
@@ -133,8 +134,6 @@ CREATE TABLE IF NOT EXISTS report_templates (
   created_at TEXT,
   deleted_at TEXT
 );
--- Superseded by field_entries (it only ever held a browser-synced copy).
-DROP TABLE IF EXISTS field_data;
 CREATE TABLE IF NOT EXISTS field_entries (
   id TEXT PRIMARY KEY,
   spill_id TEXT NOT NULL REFERENCES spills(id),
@@ -152,9 +151,52 @@ CREATE INDEX IF NOT EXISTS idx_audit_spill ON audit_log (spill_id);
 CREATE INDEX IF NOT EXISTS idx_evidence_spill ON evidence (spill_id);
 `;
 
-export async function initSchema(): Promise<void> {
-  await withClient(async (client) => {
-    await client.query(SCHEMA);
+/**
+ * Versioned migrations, applied in order once each and recorded in
+ * schema_migrations. Never edit a shipped migration: append a new one.
+ */
+export const MIGRATIONS: { version: number; name: string; sql: string }[] = [
+  { version: 1, name: "base schema", sql: BASE_SCHEMA },
+  // field_data only ever held a browser-synced copy; field_entries replaced it.
+  { version: 2, name: "drop field_data", sql: "DROP TABLE IF EXISTS field_data;" },
+  {
+    version: 3,
+    name: "spill inputs for re-verification",
+    sql: "ALTER TABLE spills ADD COLUMN IF NOT EXISTS readings_csv TEXT; ALTER TABLE spills ADD COLUMN IF NOT EXISTS scenario_json TEXT;",
+  },
+  {
+    version: 4,
+    name: "field entry sequence",
+    sql: "ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS seq BIGSERIAL; CREATE INDEX IF NOT EXISTS idx_field_entries_seq ON field_entries (spill_id, seq);",
+  },
+  { version: 5, name: "field entry corrections", sql: "ALTER TABLE field_entries ADD COLUMN IF NOT EXISTS replaces TEXT;" },
+];
+
+const MIGRATION_LOCK_KEY = 9034790235;
+
+/** Apply any pending migrations inside one transaction holding an advisory lock. */
+export async function initSchema(): Promise<number[]> {
+  return withClient(async (client) => {
+    await client.query("BEGIN");
+    try {
+      await client.query("SELECT pg_advisory_xact_lock($1)", [MIGRATION_LOCK_KEY]);
+      await client.query(
+        "CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)",
+      );
+      const done = new Set((await client.query("SELECT version FROM schema_migrations")).rows.map((r) => r.version as number));
+      const applied: number[] = [];
+      for (const m of MIGRATIONS) {
+        if (done.has(m.version)) continue;
+        await client.query(m.sql);
+        await client.query("INSERT INTO schema_migrations (version, name, applied_at) VALUES ($1,$2,$3)", [m.version, m.name, nowUtc()]);
+        applied.push(m.version);
+      }
+      await client.query("COMMIT");
+      return applied;
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    }
   });
 }
 
@@ -302,6 +344,7 @@ export async function saveAnalysis(
   client: PoolClient,
   response: any,
   actor = "demo-regulator",
+  inputs?: { readingsCsv: string; scenario: unknown },
 ): Promise<string | null> {
   if (!response.detected) {
     await log(client, null, "analysis_no_spill", actor, { pipeline_id: response.pipeline_id });
@@ -311,6 +354,12 @@ export async function saveAnalysis(
     const reportHash = response.report?.report_hash;
     const existing = await client.query("SELECT id FROM spills WHERE report_hash = $1", [reportHash]);
     if (existing.rows.length > 0) {
+      if (inputs) {
+        await client.query(
+          "UPDATE spills SET readings_csv = COALESCE(readings_csv, $1), scenario_json = COALESCE(scenario_json, $2) WHERE id = $3",
+          [inputs.readingsCsv, JSON.stringify(inputs.scenario), existing.rows[0].id],
+        );
+      }
       await logLocked(client, existing.rows[0].id, "analysis_rerun_identical", actor, {
         report_hash: reportHash,
       });
@@ -325,8 +374,8 @@ export async function saveAnalysis(
     await client.query(
       `INSERT INTO spills (id, pipeline_id, status, detected_at, estimated_start, shut_in_at,
         location_m, location_lon, location_lat, volume_m3, volume_bbl, uncertainty_pct,
-        input_hash, report_hash, analysis_json, created_at, updated_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+        input_hash, report_hash, analysis_json, created_at, updated_at, readings_csv, scenario_json)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [
         spillId,
         response.pipeline_id,
@@ -345,6 +394,8 @@ export async function saveAnalysis(
         JSON.stringify(response),
         now,
         now,
+        inputs?.readingsCsv ?? null,
+        inputs ? JSON.stringify(inputs.scenario) : null,
       ],
     );
     await logLocked(client, spillId, "spill_recorded", actor, { pipeline_id: response.pipeline_id });
@@ -619,11 +670,12 @@ export async function recordReport(
   params: Record<string, unknown>,
   pdfBytes: Buffer,
   actor: string,
+  hashes?: { analysis_hash: string; report_hash: string | null; field_entries: number } | null,
 ): Promise<any> {
   const sha = sha256Bytes(pdfBytes);
   const { putBlob } = await import("./blob");
   const location = await putBlob(sha, pdfBytes, "application/pdf");
-  const detail = { type: reportType, params, sha256: "sha256:" + sha, location };
+  const detail = { type: reportType, params, sha256: "sha256:" + sha, location, ...(hashes ? { hashes } : {}) };
   await log(client, params.spill_id as string | null, "report_generated", actor, detail);
   const { rows } = await client.query(
     "SELECT * FROM audit_log WHERE action = 'report_generated' ORDER BY id DESC LIMIT 1",
@@ -641,7 +693,26 @@ function historyItem(row: any): any {
     actor: row.actor,
     at: row.at,
     spill_id: row.spill_id,
+    hashes: detail.hashes ?? null,
   };
+}
+
+/** The most recent spill PDF issued for a spill, with the hashes it printed. */
+export async function lastIssuedReport(client: PoolClient, spillId: string): Promise<any | null> {
+  const { rows } = await client.query(
+    "SELECT * FROM audit_log WHERE action = 'report_generated' AND spill_id = $1 ORDER BY id DESC LIMIT 20",
+    [spillId],
+  );
+  const hit = rows.map(historyItem).find((h) => h.hashes);
+  return hit ?? null;
+}
+
+/** Stored inputs of a spill (null for spills recorded before inputs were kept). */
+export async function spillInputs(client: PoolClient, spillId: string): Promise<{ readingsCsv: string; scenario: any } | null> {
+  const { rows } = await client.query("SELECT readings_csv, scenario_json FROM spills WHERE id = $1", [spillId]);
+  const r = rows[0];
+  if (!r?.readings_csv || !r?.scenario_json) return null;
+  return { readingsCsv: r.readings_csv, scenario: JSON.parse(r.scenario_json) };
 }
 
 export async function reportHistory(client: PoolClient, limit = 50): Promise<any[]> {
@@ -709,6 +780,8 @@ function rowToEntry(r: any): FieldEntry {
     deleted_at: r.deleted_at,
     deleted_by: r.deleted_by,
     delete_reason: r.delete_reason,
+    seq: r.seq == null ? undefined : Number(r.seq),
+    replaces: r.replaces ?? null,
   } as FieldEntry;
 }
 
@@ -716,7 +789,7 @@ function rowToEntry(r: any): FieldEntry {
 export async function listFieldEntries(client: PoolClient, spillId: string, includeDeleted = false): Promise<FieldEntry[]> {
   const r = await client.query(
     `SELECT * FROM field_entries WHERE spill_id = $1 ${includeDeleted ? "" : "AND deleted_at IS NULL"}
-     ORDER BY created_at, id`,
+     ORDER BY seq, created_at, id`,
     [spillId],
   );
   return r.rows.map(rowToEntry);
@@ -753,6 +826,58 @@ export async function createFieldEntry(
     );
     await logLocked(client, spillId, "field_entry_created", actor, { id: input.id, kind: input.kind, values: payload, entry_hash });
     return { entry: { ...base, entry_hash } as FieldEntry, created: true };
+  });
+}
+
+export async function getFieldEntry(client: PoolClient, spillId: string, entryId: string): Promise<FieldEntry | null> {
+  const r = await client.query("SELECT * FROM field_entries WHERE id = $1 AND spill_id = $2", [entryId, spillId]);
+  return r.rowCount ? rowToEntry(r.rows[0]) : null;
+}
+
+/**
+ * Correct an entry in one step: soft-delete the original with a reason and
+ * record the corrected copy (linked by `replaces`), both audited, atomically.
+ * Idempotent on the replacement id.
+ */
+export async function correctFieldEntry(
+  client: PoolClient,
+  spillId: string,
+  entryId: string,
+  reason: string,
+  replacement: { id: string; kind: string; payload: unknown },
+  actor: string,
+): Promise<{ removed: FieldEntry; entry: FieldEntry } | null> {
+  return withAuditLock(client, async () => {
+    const dup = await client.query("SELECT * FROM field_entries WHERE id = $1", [replacement.id]);
+    if (dup.rowCount) {
+      if (dup.rows[0].replaces !== entryId) throw new Error("replacement id already used");
+      const orig = await client.query("SELECT * FROM field_entries WHERE id = $1", [entryId]);
+      return { removed: rowToEntry(orig.rows[0]), entry: rowToEntry(dup.rows[0]) };
+    }
+    const r = await client.query("SELECT * FROM field_entries WHERE id = $1 AND spill_id = $2 FOR UPDATE", [entryId, spillId]);
+    if (!r.rowCount) return null;
+    if (r.rows[0].deleted_at) throw new Error("entry already removed");
+    if (r.rows[0].kind !== replacement.kind) throw new Error("a correction must keep the same kind");
+    const at = nowUtc();
+    const u = await client.query(
+      `UPDATE field_entries SET deleted_at = $1, deleted_by = $2, delete_reason = $3 WHERE id = $4 RETURNING *`,
+      [at, actor, reason, entryId],
+    );
+    await logLocked(client, spillId, "field_entry_deleted", actor, {
+      id: entryId, kind: r.rows[0].kind, reason, entry_hash: r.rows[0].entry_hash, corrected_by: replacement.id,
+    });
+    const payload = JSON.parse(canonicalDumps(replacement.payload));
+    const base = { id: replacement.id, spill_id: spillId, kind: replacement.kind, payload, created_by: actor, created_at: at };
+    const entry_hash = fieldEntryHash(base);
+    const ins = await client.query(
+      `INSERT INTO field_entries (id, spill_id, kind, payload_json, created_by, created_at, entry_hash, replaces)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
+      [replacement.id, spillId, replacement.kind, JSON.stringify(payload), actor, at, entry_hash, entryId],
+    );
+    await logLocked(client, spillId, "field_entry_created", actor, {
+      id: replacement.id, kind: replacement.kind, values: payload, entry_hash, replaces: entryId,
+    });
+    return { removed: rowToEntry(u.rows[0]), entry: rowToEntry(ins.rows[0]) };
   });
 }
 

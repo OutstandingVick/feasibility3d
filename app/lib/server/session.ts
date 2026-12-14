@@ -65,3 +65,23 @@ export function unauthenticated(): Response {
     { status: 401 },
   );
 }
+
+/** Who is acting: the signed-in user's email, else the demo actor header. */
+export function identity(req: NextRequest): { actor: string; role: string } {
+  const user = getUser(req);
+  if (user) return { actor: user.email, role: user.role };
+  if (authEnabled()) return { actor: "", role: "" }; // signed out: no identity, whatever the header says
+  const actor = actorOrDefault(req);
+  return { actor, role: actor.replace(/^demo-/, "") };
+}
+
+/** Field entries may be removed or corrected by admins/regulators, or by whoever recorded them. */
+export function canChangeEntry(req: NextRequest, createdBy: string): boolean {
+  const { actor, role } = identity(req);
+  if (!actor) return false;
+  return role === "admin" || role === "regulator" || actor === createdBy;
+}
+
+export function forbidden(message: string): Response {
+  return Response.json({ error: "forbidden", message }, { status: 403 });
+}

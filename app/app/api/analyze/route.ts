@@ -10,6 +10,6 @@ export async function POST(req: NextRequest) {
   await ensureSchema();
   const actor = actorOrDefault(req);
   const response = analyze(readingsCsv, scenario);
-  const spillId = await withClient((client) => saveAnalysis(client, response, actor));
+  const spillId = await withClient((client) => saveAnalysis(client, response, actor, { readingsCsv, scenario }));
   return Response.json({ ...response, spill_id: spillId });
 }

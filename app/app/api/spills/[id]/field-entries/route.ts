@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { createFieldEntry, ensureSchema, getSpill, listFieldEntries, withClient } from "@/lib/server/db";
-import { actorOrDefault, isAuthed, unauthenticated } from "@/lib/server/session";
+import { identity, isAuthed, unauthenticated } from "@/lib/server/session";
 import { validateEntry } from "@/lib/quantify/entries";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     try {
       const { entry, created } = await createFieldEntry(
-        c, id, { id: entryId, kind: body!.kind as string, payload: body!.payload }, actorOrDefault(req),
+        c, id, { id: entryId, kind: body!.kind as string, payload: body!.payload }, identity(req).actor,
       );
       return Response.json(entry, { status: created ? 201 : 200 });
     } catch (e) {

@@ -28,6 +28,10 @@ export type FieldEntry = EntryPayload & {
   deleted_at?: string | null;
   deleted_by?: string | null;
   delete_reason?: string | null;
+  /** Server-assigned insertion order (created_at is only to the second). */
+  seq?: number;
+  /** Set when this entry was recorded as the corrected copy of another. */
+  replaces?: string | null;
 };
 
 const num = (v: unknown, min = 0) => typeof v === "number" && Number.isFinite(v) && v >= min;

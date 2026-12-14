@@ -197,9 +197,11 @@ export interface VerifyResponse {
   repeatable: boolean;
   report_hash: string;
   /** Present when verifying a spill (?spill_id=). */
-  analysis?: { hash: string; ok: boolean };
+  analysis?: { hash: string; ok: boolean; rerun?: boolean | null };
   /** Present when that spill has live field entries. */
   report?: { hash: string; ok: boolean; field_entries: number; tampered_entries: string[] } | null;
+  /** The last spill PDF issued and whether its printed hash still matches. */
+  issued?: { at: string; report_hash: string; field_entries: number; matches: boolean } | null;
 }
 
 export interface SpillHashes {
@@ -312,6 +314,8 @@ export interface ReportHistoryItem {
   actor: string;
   at: string;
   spill_id: string | null;
+  /** Hashes printed on an issued spill PDF. */
+  hashes?: SpillHashes | null;
 }
 
 export type WrittenKind = "form-a" | "form-b" | "form-c" | "custom";
