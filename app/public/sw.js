@@ -9,7 +9,7 @@
  *   a network error. Evidence uploads are queued by the app (IndexedDB) and
  *   sent on reconnect; see app/lib/offlineQueue.ts.
  */
-const VERSION = "v5"; // v5: premium logo and icons
+const VERSION = "v6"; // v6: manifest and icons network-first so a stale name/icon is never shown
 const SHELL = `f3d-shell-${VERSION}`;
 const ASSETS = `f3d-assets-${VERSION}`;
 const API = "f3d-api"; // unversioned: survives app updates; cleared on logout
@@ -100,7 +100,13 @@ self.addEventListener("fetch", (event) => {
 
   if (req.method !== "GET") return;
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/brand/") || url.pathname.startsWith("/geo/")) {
+  // The manifest and app icons decide the install dialog's name and icon: always fetch fresh, cache for offline.
+  if (url.pathname === "/manifest.webmanifest" || url.pathname.startsWith("/icons/")) {
+    event.respondWith(networkFirst(req, SHELL).catch(() => offlineJson("Offline", 503)));
+    return;
+  }
+
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/brand/") || url.pathname.startsWith("/geo/")) {
     event.respondWith(cacheFirst(req));
     return;
   }
