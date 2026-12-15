@@ -9,7 +9,7 @@
  *   a network error. Evidence uploads are queued by the app (IndexedDB) and
  *   sent on reconnect; see app/lib/offlineQueue.ts.
  */
-const VERSION = "v6"; // v6: manifest and icons network-first so a stale name/icon is never shown
+const VERSION = "v7"; // v7: manifest screenshots; v6: manifest and icons network-first so a stale name/icon is never shown
 const SHELL = `f3d-shell-${VERSION}`;
 const ASSETS = `f3d-assets-${VERSION}`;
 const API = "f3d-api"; // unversioned: survives app updates; cleared on logout
